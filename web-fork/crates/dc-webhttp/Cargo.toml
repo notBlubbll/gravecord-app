@@ -1,0 +1,44 @@
+[package]
+name = "dc-webhttp"
+version = "0.5.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# The portable pieces: the pinned identity and token (dc-proto), the JSON in and out, the stream
+# trait the gateway socket is, and the log every request writes to.
+dc-proto.workspace = true
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+# Not inherited: the workspace root does not define async-channel, so it is pinned here as
+# dc-hotkey pins it.
+async-channel = "2"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# The fetch itself; `json` is listed explicitly because the request and response builders' JSON
+# methods sit behind it.
+gloo-net = { version = "0.6", features = ["http", "json"] }
+# The retry wait of a 429: dc-http sleeps on tokio, the page sleeps on the timer.
+gloo-timers = { version = "0.4", features = ["futures"] }
+wasm-bindgen = "0.2.130"
+wasm-bindgen-futures = "0.4"
+# The fetch and WebSocket bindings. RequestInit, RequestCredentials, BinaryType, FormData, Blob
+# and File are milestone 2's upload surface, already enabled; WebSocket, CloseEvent and
+# MessageEvent are `Client::websocket`'s.
+web-sys = { version = "0.3.107", features = [
+    "Headers",
+    "Request",
+    "RequestInit",
+    "RequestCredentials",
+    "Response",
+    "BinaryType",
+    "FormData",
+    "Blob",
+    "File",
+    "WebSocket",
+    "CloseEvent",
+    "MessageEvent",
+] }

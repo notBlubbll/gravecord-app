@@ -69,6 +69,24 @@ targets.
 
 ## Roadmap: targeting Spacebar instead
 
+### Milestone 1 status (2026-12-05): text client, transport proven
+
+The fork is under `web-fork/` (see its README). What is built and verified:
+
+- `app-web` — a wasm binary crate in the gravecord workspace; the page paints
+  in a real browser (WebGL fallback when WebGPU is unavailable).
+- `dc-webhttp` — the browser `fetch`/WebSocket transport replacing `dc-http`'s
+  Chromium TLS stack, with `dc-http`'s 429 retry semantics.
+- Login flow verified end to end against a mock Spacebar-shaped API:
+  `GET /users/@me` → `signed in as …`, `GET /users/@me/guilds` → guild list,
+  rendered through GPUI.
+- `dc-gateway` ported to wasm (WebSocket transport, `gateway_url` config,
+  ruzstd decompression), `dc-intl` on ruzstd, `dc-auth` on localStorage.
+- Desktop unaffected: `cargo check` passes for the changed crates and for
+  `gravecord` itself under vcvars64.
+
+Not yet: the gateway connection (next step), a token-login UI, voice.
+
 That wall holds against **discord.com** — where the server, the voice fleet,
 and the whole TLS story belong to someone else. The project this repository
 is actually pointed at is a **self-hosted

@@ -1,0 +1,550 @@
+﻿diff --git a/Cargo.toml b/Cargo.toml
+index c87c005a..4bb24442 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,6 +1,6 @@
+ [workspace]
+ resolver = "3"
+-members = ["app", "crates/*", "xtask"]
++members = ["app", "crates/*", "xtask", "app-web"]
+ exclude = ["vendor"]
+ 
+ [workspace.package]
+@@ -169,3 +169,4 @@ wreq = { git = "https://github.com/0x676e67/wreq", rev = "cd76bcdf1307153de289d3
+ btls = { git = "https://github.com/0x676e67/btls", rev = "129887582a538b8f4dcf371d15c953335312ca37" }
+ btls-sys = { git = "https://github.com/0x676e67/btls", rev = "129887582a538b8f4dcf371d15c953335312ca37" }
+ tokio-btls = { git = "https://github.com/0x676e67/btls", rev = "129887582a538b8f4dcf371d15c953335312ca37" }
++
+diff --git a/app/src/net.rs b/app/src/net.rs
+index 20912861..e35f8ae0 100644
+--- a/app/src/net.rs
++++ b/app/src/net.rs
+@@ -2735,6 +2735,7 @@ pub async fn run(token: Token, updates: mpsc::UnboundedSender<Update>, requests:
+     let (commands, mut events) = spawn(Config {
+         token,
+         identity,
++        gateway_url: None,
+         state: IdentifyState {
+             installation_id,
+             ..IdentifyState::default()
+diff --git a/crates/dc-auth/Cargo.toml b/crates/dc-auth/Cargo.toml
+index ce5d46ca..64bbf2bc 100644
+--- a/crates/dc-auth/Cargo.toml
++++ b/crates/dc-auth/Cargo.toml
+@@ -34,6 +34,10 @@ oo7 = { git = "https://github.com/zed-industries/oo7", rev = "731c1215edb6905876
+ futures-lite = "2"
+ aes-gcm.workspace = true
+ 
++[target.'cfg(target_arch = "wasm32")'.dependencies]
++# The browser's own store behind web-sys (src/credentials.rs); the same version app-web builds against.
++web-sys = { version = "0.3.107", features = ["Storage", "Window"] }
++
+ [dev-dependencies]
+ dc-webauthn.workspace = true
+ tracing-subscriber.workspace = true
+diff --git a/crates/dc-auth/src/credentials.rs b/crates/dc-auth/src/credentials.rs
+index 5a5f2fd7..b5a84580 100644
+--- a/crates/dc-auth/src/credentials.rs
++++ b/crates/dc-auth/src/credentials.rs
+@@ -1,5 +1,6 @@
+ //! The OS credential store holds the login token. Windows Credential Manager, generic credentials; on Linux the Secret
+-//! Service, or a sealed file when the session has none (`credentials/linux.rs`).
++//! Service, or a sealed file when the session has none (`credentials/linux.rs`); in the browser, the page's own
++//! localStorage, plaintext by nature and validated on the way back out like every other store.
+ //!
+ //! Adapted from Serein (MIT OR Apache-2.0): `apps/desktop/src/credentials.rs` and `crates/platform/src/login_keyring.rs`.
+ //! Kept from there: one worker thread orders every read, write and delete, each waits at most five seconds, a late
+@@ -257,7 +258,45 @@ mod linux;
+ #[cfg(target_os = "linux")]
+ use linux as native;
+ 
+-#[cfg(not(any(windows, target_os = "linux")))]
++#[cfg(target_arch = "wasm32")]
++mod native {
++    use super::CredentialError;
++
++    /// The page's localStorage. Entries live under their Store targets ("gravecord/session", or a profile's own
++    /// service name), so accounts and profiles stay apart exactly as they do on desktop.
++    fn bucket() -> Result<web_sys::Storage, CredentialError> {
++        web_sys::window()
++            .ok_or(CredentialError::NoStore)?
++            .local_storage()
++            .map_err(|_| CredentialError::Unavailable)?
++            .ok_or(CredentialError::NoStore)
++    }
++
++    pub fn read(target: &str) -> Result<Option<Vec<u8>>, CredentialError> {
++        bucket()?
++            .get_item(target)
++            .map_err(|_| CredentialError::Unavailable)?
++            .map(|value| Ok(Some(value.into_bytes())))
++            .transpose()
++    }
++
++    pub fn write(target: &str, secret: &[u8]) -> Result<(), CredentialError> {
++        // Tokens are ASCII graphic by construction (`clean` refuses anything else), so the lossy conversion never bites.
++        let text = String::from_utf8_lossy(secret);
++        bucket()?
++            .set_item(target, &text)
++            .map_err(|_| CredentialError::Unavailable)
++    }
++
++    pub fn delete(target: &str) -> Result<(), CredentialError> {
++        // Removing what is not there succeeds, as CredDeleteW treats ERROR_NOT_FOUND.
++        bucket()?
++            .remove_item(target)
++            .map_err(|_| CredentialError::Unavailable)
++    }
++}
++
++#[cfg(all(not(any(windows, target_os = "linux")), not(target_arch = "wasm32")))]
+ mod native {
+     use super::CredentialError;
+ 
+diff --git a/crates/dc-gateway/Cargo.toml b/crates/dc-gateway/Cargo.toml
+index 0ae5a17f..b8ae352a 100644
+--- a/crates/dc-gateway/Cargo.toml
++++ b/crates/dc-gateway/Cargo.toml
+@@ -7,15 +7,32 @@ publish.workspace = true
+ 
+ [dependencies]
+ dc-proto.workspace = true
+-dc-http.workspace = true
+ futures-util.workspace = true
+ rand.workspace = true
+ serde_json.workspace = true
+ thiserror.workspace = true
+ tokio.workspace = true
+-tokio-tungstenite.workspace = true
+ tracing.workspace = true
++
++# Native-only transports and codecs: none of these cross-compile to wasm32 (BoringSSL,
++# libzstd, tokio's net stack). The browser build gets its socket from `web-sys`
++# (src/web_ws.rs) and its decompression from `ruzstd` (src/compression.rs).
++[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
++dc-http.workspace = true
++tokio-tungstenite.workspace = true
+ zstd.workspace = true
+ 
++# Browser build: the page's own WebSocket, bridged to the tungstenite message stream the
++# session drives. (`futures-util` is already a universal dependency, so it is not repeated.)
++[target.'cfg(target_arch = "wasm32")'.dependencies]
++js-sys = "0.3"
++# Decode-only zstd for `compress=zstd-stream`; the client never compresses.
++ruzstd = "0.9"
++# The message types only ΓÇö the browser performs the handshake, so no TLS/http features.
++tungstenite = { version = "0.29", default-features = false }
++wasm-bindgen = "0.2.130"
++wasm-bindgen-futures = "0.4"
++web-sys = { version = "0.3", features = ["WebSocket", "MessageEvent", "ErrorEvent", "BinaryType", "EventTarget"] }
++
+ [dev-dependencies]
+-anyhow.workspace = true
++anyhow.workspace = true
+\ No newline at end of file
+diff --git a/crates/dc-gateway/examples/probe.rs b/crates/dc-gateway/examples/probe.rs
+index 750d3daf..ed80d9e3 100644
+--- a/crates/dc-gateway/examples/probe.rs
++++ b/crates/dc-gateway/examples/probe.rs
+@@ -18,6 +18,7 @@ async fn main() -> Result<()> {
+         token,
+         identity: Identity::new(),
+         state: IdentifyState::default(),
++        gateway_url: None,
+     });
+     let run = async {
+         let mut ready = false;
+diff --git a/crates/dc-gateway/src/compression.rs b/crates/dc-gateway/src/compression.rs
+index f0af0bac..6fd07cc9 100644
+--- a/crates/dc-gateway/src/compression.rs
++++ b/crates/dc-gateway/src/compression.rs
+@@ -1,16 +1,27 @@
+ //! `compress=zstd-stream`: one zstd stream for the life of a socket, one flushed block per WebSocket message.
++//!
++//! Native builds decode with `zstd`'s raw streaming decoder. Browser builds cannot link libzstd,
++//! so they decode with `ruzstd` instead ΓÇö pure Rust, and decode-only, which is all the client is:
++//! the server compresses, the client only inflates. Both backends keep the same `Inflater`
++//! interface and the same contract: `feed` takes the compressed bytes of one WebSocket message
++//! and returns the decompressed payload, carrying decoder state across messages because one zstd
++//! stream spans the whole socket.
+ 
+ use std::io;
+-use zstd::stream::raw::{Decoder, InBuffer, Operation, OutBuffer};
+ 
+ /// Frames larger than this are refused rather than buffered.
+ const MAX_MESSAGE: usize = 256 << 20;
+ 
++#[cfg(not(target_arch = "wasm32"))]
++use zstd::stream::raw::{Decoder, InBuffer, Operation, OutBuffer};
++
++#[cfg(not(target_arch = "wasm32"))]
+ pub struct Inflater {
+     decoder: Decoder<'static>,
+     buffer: Vec<u8>,
+ }
+ 
++#[cfg(not(target_arch = "wasm32"))]
+ impl Inflater {
+     pub fn new() -> io::Result<Self> {
+         Ok(Self {
+@@ -42,7 +53,106 @@ impl Inflater {
+     }
+ }
+ 
+-#[cfg(test)]
++#[cfg(target_arch = "wasm32")]
++use ruzstd::decoding::FrameDecoder;
++
++/// Decode-only inflater for the browser build.
++///
++/// `ruzstd`'s [`FrameDecoder`] decodes one zstd frame at a time and can be paused mid-frame, so
++/// bytes split across WebSocket messages (a block arriving in pieces) are staged until a full
++/// block is present. Each server flush starts a fresh frame within the same socket, so when a
++/// frame finishes and more bytes have arrived, the decoder re-inits on them. The frame header is
++/// assumed to travel with the first block of the connection's first message, as the raw encoder
++/// emits it ΓÇö a message boundary never splits a header.
++#[cfg(target_arch = "wasm32")]
++pub struct Inflater {
++    decoder: FrameDecoder,
++    /// Scratch reused across `decode_from_to` calls; output beyond one scratch-full is collected
++    /// separately so a message larger than the scratch still arrives in one piece.
++    scratch: Vec<u8>,
++    /// Compressed bytes of a block that has not completed yet, carried into the next `feed`.
++    staged: Vec<u8>,
++}
++
++#[cfg(target_arch = "wasm32")]
++impl Inflater {
++    pub fn new() -> io::Result<Self> {
++        Ok(Self {
++            decoder: FrameDecoder::new(),
++            scratch: vec![0; 1 << 16],
++            staged: Vec::new(),
++        })
++    }
++
++    pub fn feed(&mut self, compressed: &[u8]) -> io::Result<Vec<u8>> {
++        let mut message = Vec::new();
++        self.staged.extend_from_slice(compressed);
++        let mut pending = self.staged.as_slice();
++        while !pending.is_empty() {
++            if self.decoder.is_finished() {
++                // The previous frame is done: collect what it left behind, then re-arm on the
++                // bytes that follow it (the next frame of the same socket). Before anything has
++                // been decoded this also performs the first init, off the connection's header.
++                drain(&mut self.decoder, &mut message)?;
++                let mut source = pending;
++                self.decoder.init(&mut source).map_err(decode_error)?;
++                // `init` read exactly the new frame header off `source`; step over it.
++                let header = self.decoder.bytes_read_from_source() as usize;
++                pending = source.get(header..).unwrap_or(&[]);
++                continue;
++            }
++            let (read, written) = self
++                .decoder
++                .decode_from_to(pending, &mut self.scratch)
++                .map_err(decode_error)?;
++            message.extend_from_slice(&self.scratch[..written]);
++            if message.len() > MAX_MESSAGE {
++                return Err(too_large());
++            }
++            pending = &pending[read..];
++            if read == 0 {
++                // No full block left in what arrived: stage the remainder for the next message.
++                break;
++            }
++            if self.decoder.is_finished() {
++                // The frame ended inside this chunk; take the output that did not fit in scratch.
++                drain(&mut self.decoder, &mut message)?;
++            }
++        }
++        drain(&mut self.decoder, &mut message)?;
++        self.staged.clear();
++        self.staged.extend_from_slice(pending);
++        Ok(message)
++    }
++}
++
++#[cfg(target_arch = "wasm32")]
++fn decode_error(error: ruzstd::decoding::errors::FrameDecoderError) -> io::Error {
++    io::Error::new(io::ErrorKind::InvalidData, error.to_string())
++}
++
++#[cfg(target_arch = "wasm32")]
++fn too_large() -> io::Error {
++    io::Error::new(io::ErrorKind::InvalidData, "gateway message too large")
++}
++
++/// Collects everything the decoder currently holds ΓÇö everything past the window it must retain
++/// for matches still to come ΓÇö into `message`.
++#[cfg(target_arch = "wasm32")]
++fn drain(decoder: &mut FrameDecoder, message: &mut Vec<u8>) -> io::Result<()> {
++    while let Some(chunk) = decoder.collect() {
++        if chunk.is_empty() {
++            break;
++        }
++        if message.len() + chunk.len() > MAX_MESSAGE {
++            return Err(too_large());
++        }
++        message.extend_from_slice(&chunk);
++    }
++    Ok(())
++}
++
++#[cfg(all(test, not(target_arch = "wasm32")))]
+ mod tests {
+     use super::*;
+     use zstd::stream::raw::Encoder;
+@@ -94,3 +204,48 @@ mod tests {
+         );
+     }
+ }
++
++#[cfg(all(test, target_arch = "wasm32"))]
++mod wasm_tests {
++    use super::*;
++    use ruzstd::encoding::{CompressionLevel, compress_to_vec};
++
++    #[test]
++    fn decodes_a_message_of_one_whole_frame() {
++        let data = b"first message".to_vec();
++        let block = compress_to_vec(data.as_slice(), CompressionLevel::Fastest);
++        assert_eq!(Inflater::new().unwrap().feed(&block).unwrap(), data);
++    }
++
++    #[test]
++    fn decodes_successive_frames_as_the_messages_of_one_socket() {
++        let mut inflater = Inflater::new().unwrap();
++        for text in [
++            "first message",
++            "second message, which arrives as its own frame",
++            "third",
++        ] {
++            let block = compress_to_vec(text.as_bytes(), CompressionLevel::Fastest);
++            assert_eq!(inflater.feed(&block).unwrap(), text.as_bytes());
++        }
++    }
++
++    #[test]
++    fn decodes_a_message_larger_than_the_scratch_buffer() {
++        let data: Vec<u8> = (0..400_000u32)
++            .flat_map(|value| value.to_le_bytes())
++            .collect();
++        let block = compress_to_vec(data.as_slice(), CompressionLevel::Fastest);
++        assert_eq!(Inflater::new().unwrap().feed(&block).unwrap(), data);
++    }
++
++    #[test]
++    fn refuses_garbage() {
++        assert!(
++            Inflater::new()
++                .unwrap()
++                .feed(&[1, 2, 3, 4, 5, 6, 7, 8])
++                .is_err()
++        );
++    }
++}
+\ No newline at end of file
+diff --git a/crates/dc-gateway/src/lib.rs b/crates/dc-gateway/src/lib.rs
+index 8bc7b1af..2ee361e0 100644
+--- a/crates/dc-gateway/src/lib.rs
++++ b/crates/dc-gateway/src/lib.rs
+@@ -4,6 +4,9 @@
+ /// The backoff class of module 158390, shared with the voice connection.
+ pub use dc_proto::backoff;
+ mod compression;
++/// Browser transport: the page's own `WebSocket`, bridged to the stream/sink the session drives.
++#[cfg(target_arch = "wasm32")]
++mod web_ws;
+ 
+ use backoff::Backoff;
+ use compression::Inflater;
+@@ -25,10 +28,24 @@ pub fn set_json_encoding(enabled: bool) {
+     JSON_ENCODING.store(enabled, Ordering::Relaxed);
+ }
+ use tokio::sync::mpsc;
++// Desktop transport: tokio-tungstenite over the TLS socket `dc_http` upgraded. None of it
++// crosses to wasm32; the browser build's socket is the page's own `WebSocket` (web_ws).
++#[cfg(not(target_arch = "wasm32"))]
+ use tokio_tungstenite::WebSocketStream;
++#[cfg(not(target_arch = "wasm32"))]
+ use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
++#[cfg(not(target_arch = "wasm32"))]
+ use tokio_tungstenite::tungstenite::protocol::{CloseFrame, WebSocketConfig};
++#[cfg(not(target_arch = "wasm32"))]
+ use tokio_tungstenite::tungstenite::{self, Message};
++// The browser build speaks the same tungstenite message types (one crate version, re-exported
++// by tokio-tungstenite natively); only the transport under them differs.
++#[cfg(target_arch = "wasm32")]
++use tungstenite::Message;
++#[cfg(target_arch = "wasm32")]
++use tungstenite::protocol::frame::coding::CloseCode;
++#[cfg(target_arch = "wasm32")]
++use tungstenite::protocol::CloseFrame;
+ use tracing::{debug, info, warn};
+ 
+ /// `tu` in module 868: the `helloTimeout` set as `_connect` begins, so it covers the socket's connect and OP_HELLO.
+@@ -44,7 +61,14 @@ const CLOSE_RECONNECT: u16 = 4000;
+ const MAX_FAILS_BEFORE_RESET: u32 = 4;
+ const MAX_PENDING_SENDS: usize = 64;
+ 
++#[cfg(not(target_arch = "wasm32"))]
+ type Socket = WebSocketStream<dc_http::Upgraded>;
++/// On wasm the browser's `WebSocket` *is* the socket: it already framed and handed over whole
++/// messages, so there is nothing for `tokio_tungstenite::WebSocketStream` (whose `S` must be an
++/// `AsyncRead + AsyncWrite` byte stream) to wrap. `GatewayWs` presents the same `Stream`/`Sink`
++/// surface the session drives, plus a matching `close`.
++#[cfg(target_arch = "wasm32")]
++type Socket = web_ws::GatewayWs;
+ 
+ #[derive(Debug)]
+ pub enum Event {
+@@ -130,6 +154,21 @@ pub struct Config {
+     pub token: Token,
+     pub identity: Identity,
+     pub state: IdentifyState,
++    /// Overrides the gateway endpoint; a fork points this at its self-hosted Spacebar gateway.
++    /// `None` (what [`Config::new`] builds) uses `pin::GATEWAY_ENDPOINT`.
++    pub gateway_url: Option<String>,
++}
++
++impl Config {
++    /// Builds a config for the pinned endpoint, with no gateway override.
++    pub fn new(token: Token, identity: Identity, state: IdentifyState) -> Self {
++        Self {
++            token,
++            identity,
++            state,
++            gateway_url: None,
++        }
++    }
+ }
+ 
+ #[derive(Debug, PartialEq)]
+@@ -202,7 +241,12 @@ pub fn spawn(
+         voice: None,
+         socket_json: false,
+     };
++    // Desktop: a worker of the tokio runtime runs the session. Browser: single-threaded, the
++    // page's local executor runs it (`spawn_local` parks the future on the event loop).
++    #[cfg(not(target_arch = "wasm32"))]
+     tokio::spawn(session.run());
++    #[cfg(target_arch = "wasm32")]
++    wasm_bindgen_futures::spawn_local(session.run());
+     (command_tx, event_rx)
+ }
+ 
+@@ -291,8 +335,15 @@ impl Session {
+ 
+     /// The socket the web app's page opens: Chromium's handshake and upgrade headers (`dc_http::chromium`), from
+     /// the page's origin, with its user agent and language.
++    #[cfg(not(target_arch = "wasm32"))]
+     async fn connect(&mut self) -> Result<Socket, dc_http::chromium::SocketError> {
+-        let base = self.resume_url.as_deref().unwrap_or(pin::GATEWAY_ENDPOINT);
++        // A resume URL wins while one lasts; else the configured override (a fork's
++        // self-hosted Spacebar gateway); else the pinned endpoint.
++        let base = self
++            .resume_url
++            .as_deref()
++            .or(self.config.gateway_url.as_deref())
++            .unwrap_or(pin::GATEWAY_ENDPOINT);
+         let json = JSON_ENCODING.load(Ordering::Relaxed);
+         self.socket_json = json;
+         let url = gateway_url_for(base, json);
+@@ -311,6 +362,27 @@ impl Session {
+         .await
+     }
+ 
++    /// The browser build: hand the URL to the page's own `WebSocket`. There is no Chromium TLS
++    /// profile and no Origin/user-agent override here ΓÇö page script may set neither, and the
++    /// browser performs the handshake itself; a fork's `gateway_url` (Spacebar) accepts the
++    /// page's origin.
++    #[cfg(target_arch = "wasm32")]
++    async fn connect(&mut self) -> Result<Socket, web_ws::ConnectError> {
++        // Same precedence as the desktop branch: resume URL, configured override, pinned end.
++        let base = self
++            .resume_url
++            .as_deref()
++            .or(self.config.gateway_url.as_deref())
++            .unwrap_or(pin::GATEWAY_ENDPOINT);
++        let json = JSON_ENCODING.load(Ordering::Relaxed);
++        self.socket_json = json;
++        let url = gateway_url_for(base, json);
++        info!("gateway connecting to {base}");
++        dc_proto::replay::record_gateway_send("connect", None, &Value::Null);
++        let url = dc_proto::replay::rewrite(&url);
++        web_ws::GatewayWs::open(&url)
++    }
++
+     async fn send(
+         &self,
+         socket: &mut Socket,
+@@ -707,6 +779,7 @@ mod tests {
+                 token: Token::new("t"),
+                 identity: Identity::new(),
+                 state: IdentifyState::default(),
++                gateway_url: None,
+             },
+             events,
+             commands,
+@@ -761,6 +834,7 @@ mod tests {
+                 token: Token::new("t"),
+                 identity: Identity::new(),
+                 state: IdentifyState::default(),
++                gateway_url: None,
+             },
+             events,
+             commands,
+diff --git a/crates/dc-intl/Cargo.toml b/crates/dc-intl/Cargo.toml
+index 190a5361..03f17ca4 100644
+--- a/crates/dc-intl/Cargo.toml
++++ b/crates/dc-intl/Cargo.toml
+@@ -14,4 +14,11 @@ icu_provider.workspace = true
+ serde.workspace = true
+ serde_json = { workspace = true, features = ["raw_value"] }
+ tracing.workspace = true
++
++# Everything but wasm keeps the C zstd library; the wasm build has no C compiler for it, so there the compiled-in
++# catalogs decode with pure-Rust ruzstd instead (src/lib.rs).
++[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ zstd.workspace = true
++
++[target.'cfg(target_arch = "wasm32")'.dependencies]
++ruzstd = "0.9"
+diff --git a/crates/dc-intl/src/lib.rs b/crates/dc-intl/src/lib.rs
+index e5f3449c..3d1bd4a7 100644
+--- a/crates/dc-intl/src/lib.rs
++++ b/crates/dc-intl/src/lib.rs
+@@ -376,7 +376,7 @@ impl Catalog {
+ fn en_us() -> &'static Catalog {
+     static EN_US: OnceLock<Catalog> = OnceLock::new();
+     EN_US.get_or_init(|| {
+-        let bytes = zstd::decode_all(&include_bytes!("../data/en-US.json.zst")[..])
++        let bytes = decompress(&include_bytes!("../data/en-US.json.zst")[..])
+             .expect("the en-US catalog decompresses");
+         let json = String::from_utf8(bytes).expect("the en-US catalog is UTF-8");
+         Catalog::from_static(DEFAULT_LOCALE, vec![Box::leak(json.into_boxed_str())])
+@@ -384,6 +384,23 @@ fn en_us() -> &'static Catalog {
+     })
+ }
+ 
++/// Unzips the compiled-in catalog: the C zstd library everywhere but wasm, where there is no C compiler and pure-Rust
++/// ruzstd decodes the very same file.
++#[cfg(not(target_arch = "wasm32"))]
++fn decompress(compressed: &[u8]) -> Result<Vec<u8>, String> {
++    zstd::decode_all(compressed).map_err(|err| err.to_string())
++}
++
++#[cfg(target_arch = "wasm32")]
++fn decompress(compressed: &[u8]) -> Result<Vec<u8>, String> {
++    // The catalog is one frame, which is all StreamingDecoder asks of its input.
++    let mut plain = Vec::new();
++    let mut decoder =
++        ruzstd::decoding::StreamingDecoder::new(compressed).map_err(|err| err.to_string())?;
++    std::io::Read::read_to_end(&mut decoder, &mut plain).map_err(|err| err.to_string())?;
++    Ok(plain)
++}
++
+ /// Loads the compiled-in en-US catalog now (it is otherwise read on the first lookup by key).
+ pub fn preload() {
+     en_us();
