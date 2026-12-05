@@ -7,6 +7,11 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# Threads in the browser (gpui_web's multithreaded path): needs nightly,
+# cross-origin isolation headers and --import-memory link flags. Off by default.
+multithreaded = []
+
 [dependencies]
 gpui = { path = "../vendor/zed/crates/gpui" }
 gpui_platform = { path = "../vendor/zed/crates/gpui_platform", default-features = false }

@@ -1,10 +1,13 @@
 // app-web: gravecord's wasm web client (Spacebar-targeted), milestone 1.
 // Own namespace — the desktop `app/` crate is untouched by design.
 //
-// Flow: the page reads its server address and token from the URL (`?api=…`, `#t=…`),
-// asks the server for the signed-in user, and renders it. The desktop transport
-// (`dc-http`, Chromium TLS) is replaced here by `dc-webhttp` (browser fetch).
+// Flow: the page picks its server (?api= / ?gateway= / ?cdn=, else the saved
+// choice, else the pinned Discord endpoints), reads its token from the URL
+// fragment, asks the server for the signed-in user, and renders it. The desktop
+// transport (`dc-http`, Chromium TLS) is replaced here by `dc-webhttp`.
 #![allow(dead_code)]
+
+mod server;
 
 use gpui::{
     div, prelude::*, rgb, App, Application, Context, Entity, Font, Render, Window, WindowOptions,
@@ -23,12 +26,11 @@ const FONT_ASSETS: &[&[u8]] = &[
     include_bytes!("../fonts/lilex/Lilex-BoldItalic.ttf"),
 ];
 
-/// Where routes go when the page does not say (`?api=`).
-const DEFAULT_API: &str = "http://127.0.0.1:8082/api/v9";
-
 /// The signed-in account's display name, once it has been fetched.
 #[derive(Debug)]
 struct Session {
+    /// Which server this page talks to, as the shell shows it.
+    server: String,
     /// One line of the status, e.g. "signed in as notBlubbll" or the transport error.
     status: String,
     /// Guild names once loaded; empty until the guilds answer.
@@ -36,9 +38,10 @@ struct Session {
 }
 
 impl Session {
-    fn loading(api: String) -> Self {
+    fn loading(server: String) -> Self {
         Self {
-            status: format!("connecting to {api}…"),
+            status: format!("connecting to {server}…"),
+            server,
             guilds: Vec::new(),
         }
     }
@@ -65,30 +68,14 @@ impl Render for Shell {
             .gap_4()
             .bg(rgb(0x1e1e2e))
             .text_color(rgb(0xcdd6f4));
-        for line in std::iter::once(self.session.status.clone())
-            .chain(self.session.guilds.iter().map(|g| format!("guild: {g}")).collect::<Vec<_>>())
+        for line in std::iter::once(format!("server: {}", self.session.server))
+            .chain(std::iter::once(self.session.status.clone()))
+            .chain(self.session.guilds.iter().map(|g| format!("guild: {g}")))
         {
             column = column.child(div().child(line));
         }
         column
     }
-}
-
-/// One query parameter of the page's URL (`?api=…`), if present.
-fn url_param(name: &str) -> Option<String> {
-    let window = web_sys::window()?;
-    let search = web_sys::UrlSearchParams::new_with_str(&window.location().search().ok()?).ok()?;
-    search.get(name)
-}
-
-/// The token from the URL fragment (`#t=…`): fragments are never sent to the server, so a
-/// pasted link does not leak the token into an access log.
-fn token_from_fragment() -> Option<String> {
-    let window = web_sys::window()?;
-    let hash = window.location().hash().ok()?;
-    let stripped = hash.strip_prefix('#')?;
-    let search = web_sys::UrlSearchParams::new_with_str(&stripped).ok()?;
-    search.get("t")
 }
 
 /// Console log for the transport's own diagnostics (milestone-1 debugging aid).
@@ -113,7 +100,8 @@ pub fn run() {
             .add_fonts(fonts)
             .expect("failed to register embedded fonts");
 
-        let api = url_param("api").unwrap_or_else(|| DEFAULT_API.to_owned());
+        // The endpoint switch: URL parameters, else the saved choice, else Discord.
+        let server = server::selected_server();
 
         // The window's root view is the entity the fetch updates, so capture it as it is created.
         let mut root: Option<Entity<Shell>> = None;
@@ -125,7 +113,7 @@ pub fn run() {
                 },
                 |_, cx| {
                     let shell = cx.new(|_| Shell {
-                        session: Session::loading(api.clone()),
+                        session: Session::loading(server.label().to_string()),
                     });
                     root = Some(shell.clone());
                     shell
@@ -139,10 +127,11 @@ pub fn run() {
         // `App::spawn`'s future is not pumped on this wasm platform, so drive the task from the
         // JS microtask queue instead, holding an owned `AsyncApp` across the awaits.
         let async_cx = cx.to_async();
+        let api = server.api.clone();
         wasm_bindgen_futures::spawn_local(async move {
             let mut cx = async_cx;
-            let mut client = dc_webhttp::Client::new(api.clone());
-            if let Some(token) = token_from_fragment() {
+            let mut client = dc_webhttp::Client::new(api);
+            if let Some(token) = server::token() {
                 client = client.with_token(dc_proto::secrets::Token::new(token));
             }
             let (status, guilds) = match client.get("/users/@me").await {
@@ -158,6 +147,7 @@ pub fn run() {
                             })
                             .unwrap_or_default(),
                         Err(error) => {
+                            log(&format!("guilds failed: {error}"));
                             vec![format!("guilds failed: {error}")]
                         }
                     };
