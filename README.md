@@ -1,9 +1,11 @@
 # gravecord-web
 
-> **Status: stub.** The web port here is a working **GPUI-on-wasm demo**, not
-> the gravecord client. The client itself cannot target wasm (see *"the actual
-> wall"* below); making it web-runnable is a re-architecture project. The
-> desktop build workflow is complete and verified.
+> **Roadmap: a webapp for a [Spacebar](https://github.com/spacebarchat)-compatible
+> server.** Phase 0 (this repo today): the verified build workflow for the
+> Windows client + the GPUI-on-wasm proof of concept. Phase 1: fork gravecord
+> to a wasm target — text/presence web client against a self-hosted Spacebar
+> server. Desktop plugins and OS-integration features (tray, hotkeys, game
+> detection, overlay) are out of scope. Details under *Roadmap* below.
 
 GPUI-on-WebAssembly web port + the **full, verified build workflow** for both
 targets:
@@ -64,6 +66,61 @@ Three of those blockers are structural, not effort:
 Zed itself, with a full company behind gpui, keeps gpui's wasm platform as an
 experiment/demo surface rather than a product — the same tier this repository
 targets.
+
+## Roadmap: targeting Spacebar instead
+
+That wall holds against **discord.com** — where the server, the voice fleet,
+and the whole TLS story belong to someone else. The project this repository
+is actually pointed at is a **self-hosted
+[Spacebar](https://github.com/spacebarchat) server**: an AGPL-3.0,
+Discord-compatible platform (API + Gateway + CDN **+ WebRTC** + admin
+dashboard) that you control end to end. Talking to your own server dissolves
+all three structural blockers:
+
+| Blocker against discord.com | Against a self-hosted Spacebar server |
+|---|---|
+| Discord sends no CORS headers | your API server sets them (or front it with the same proxy the REST client uses) |
+| TLS fingerprinting / no UDP | browser uses plain WSS/fetch; voice rides the server's WebRTC path instead of raw RTP |
+| no OS surface | tray/hotkeys/overlay/game-detect are desktop-only features, dropped by scope |
+
+### Phase 1 — text/presence web client (the achievable 80%)
+
+Fork gravecord with a wasm workspace target; keep `dc-state`, `dc-markdown`,
+`dc-intl`, `dc-tokens` and the app's UI screens; replace the platform-coupling
+crates:
+
+- **`dc-gateway` transport**: native WebSocket → WSS. The ETF/zstd-stream
+  framing is pure Rust (`ruzstd` for decompression — no C toolchain on wasm).
+- **`dc-http`**: wreq/tokio stack → `fetch` bindings behind the same client
+  surface; `X-Super-Properties` headers are set client-side already.
+- **`dc-auth`**: Credential Manager → IndexedDB (note the
+  token-in-browser-storage threat model in the fork's README).
+- **Drop from the web target**: `dc-winaudio`, `dc-webhost`, `dc-rpc`,
+  `dc-overlay`, `dc-hotkey`, `dc-detect`, `dc-setup`, `dc-release`, the
+  328-plugin registry, and the UI paths those drive.
+- **Reuse verbatim**: the vendored, patched GPUI (the `Instant` fix + WebGPU
+  boot in `patches/zed-wasm.patch`), embedded fonts, and this repository's
+  COOP/COEP serve recipe.
+
+### Phase 2 — voice and screen share
+
+Browsers still cannot emit raw RTP, so voice is not a wasm port but a server-side
+piece: Spacebar's server already ships a WebRTC path, so the fork's voice
+engine becomes WebAudio capture + a Spacebar voice session bridged to the
+browser's media tracks (DAVE E2EE ports unchanged — `libcrux` is pure Rust and
+wasm-clean). Screen share uses `getDisplayMedia` into the same path.
+
+### Phase 3 — out of scope permanently
+
+Game detection, the in-game overlay, named-pipe Rich Presence, global
+push-to-talk, tray/single-instance: these are things a sandboxed page cannot
+do, not things a port can do.
+
+### Licensing note
+
+The client fork stays gravecord-licensed (GPL-3.0-or-later) plus this repo's
+MIT demo code. Spacebar's **server** is AGPL-3.0: that obliges anyone
+operating or modifying the server, not clients that merely talk to it.
 
 ## Repository layout
 
