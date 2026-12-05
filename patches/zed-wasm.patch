@@ -1,0 +1,98 @@
+﻿diff --git a/crates/gpui/src/window.rs b/crates/gpui/src/window.rs.mine
+index 088f09a4e1..a3c96da7b5 100644
+--- a/crates/gpui/src/window.rs
++++ b/crates/gpui/src/window.rs.mine
+@@ -2159,12 +2159,12 @@ impl Window {
+                                     // atlas tile references after a GPU device recovery.
+                                     window.refresh();
+                                 }
+-                                let frame_start = std::time::Instant::now();
++                                let frame_start = Instant::now();
+                                 let arena_clear_needed = window.draw(cx);
+-                                let drawn_at = std::time::Instant::now();
++                                let drawn_at = Instant::now();
+                                 window.present();
+                                 arena_clear_needed.clear(cx);
+-                                record_frame(frame_start, drawn_at, std::time::Instant::now());
++                                record_frame(frame_start, drawn_at, Instant::now());
+                             })
+                             .with_context(|| {
+                                 format!(
+@@ -2649,7 +2649,7 @@ pub fn tick_totals() -> [u64; 8] {
+ /// Counts the time until it is dropped into the counter `slot` (7, 9, 11 or 13).
+ pub struct TickTimer {
+     slot: usize,
+-    started: std::time::Instant,
++    started: Instant,
+ }
+ 
+ impl TickTimer {
+@@ -2657,7 +2657,7 @@ impl TickTimer {
+     pub fn new(slot: usize) -> Self {
+         Self {
+             slot,
+-            started: std::time::Instant::now(),
++            started: Instant::now(),
+         }
+     }
+ }
+@@ -2669,10 +2669,10 @@ impl Drop for TickTimer {
+ }
+ 
+ fn record_draw_phases(
+-    start: std::time::Instant,
+-    layout: std::time::Instant,
+-    prepaint: std::time::Instant,
+-    end: std::time::Instant,
++    start: Instant,
++    layout: Instant,
++    prepaint: Instant,
++    end: Instant,
+ ) {
+     use std::sync::atomic::Ordering::Relaxed;
+     DRAW_PHASE_NS[0].fetch_add((layout - start).as_nanos() as u64, Relaxed);
+@@ -2683,7 +2683,7 @@ fn record_draw_phases(
+ 
+ /// A frame the window drew and presented on its own (not one a script drew): the draw, the present and the clearing
+ /// after it.
+-fn record_frame(start: std::time::Instant, drawn: std::time::Instant, end: std::time::Instant) {
++fn record_frame(start: Instant, drawn: Instant, end: Instant) {
+     use std::sync::atomic::Ordering::Relaxed;
+     DRAW_PHASE_NS[4].fetch_add((drawn - start).as_nanos() as u64, Relaxed);
+     DRAW_PHASE_NS[5].fetch_add((end - drawn).as_nanos() as u64, Relaxed);
+@@ -4409,7 +4409,7 @@ impl Window {
+         // fill the window when their size is `auto`.
+         #[cfg(feature = "profiler")]
+         let request_layout_start = Instant::now();
+-        let phase_start = std::time::Instant::now();
++        let phase_start = Instant::now();
+         let mut root_element = self.root.as_ref().unwrap().clone().into_any_element();
+         let root_layout_id = root_element.request_layout(self, cx);
+         // A view can change the UI zoom while requesting layout. Size this frame
+@@ -4433,7 +4433,7 @@ impl Window {
+         };
+ 
+         let scale_factor = self.scale_factor();
+-        let phase_layout = std::time::Instant::now();
++        let phase_layout = Instant::now();
+         #[cfg(feature = "profiler")]
+         let prepaint_start = Instant::now();
+         self.layout_engine
+@@ -4472,7 +4472,7 @@ impl Window {
+ 
+         self.mouse_hit_test = self.next_frame.hit_test(self.mouse_position);
+ 
+-        let phase_prepaint = std::time::Instant::now();
++        let phase_prepaint = Instant::now();
+         // Now actually paint the elements.
+         #[cfg(feature = "profiler")]
+         let paint_start = Instant::now();
+@@ -4499,7 +4499,7 @@ impl Window {
+             phase_start,
+             phase_layout,
+             phase_prepaint,
+-            std::time::Instant::now(),
++            Instant::now(),
+         );
+ 
+         #[cfg(feature = "profiler")]

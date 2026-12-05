@@ -1,0 +1,22 @@
+[package]
+name = "gpui-web-demo"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["multithreaded"]
+multithreaded = ["gpui_platform/multithreaded"]
+
+[dependencies]
+gpui = { path = "../vendor/zed/crates/gpui" }
+gpui_platform = { path = "../vendor/zed/crates/gpui_platform", default-features = false }
+wasm-bindgen = "0.2.130"
+
+[profile.release]
+opt-level = 1

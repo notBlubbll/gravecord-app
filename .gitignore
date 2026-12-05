@@ -1,0 +1,8 @@
+# build outputs (any depth)
+target/
+*.log
+
+# pinned GPUI checkout comes from scripts/setup-vendor.ps1
+/vendor/
+
+# wasm-bindgen output (pkg-single/, pkg-mt/) is committed on purpose (README)
