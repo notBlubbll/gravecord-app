@@ -95,6 +95,10 @@ pub fn run() {
     let app: Application = gpui_platform::single_threaded_web();
 
     app.run(|cx: &mut App| {
+        // Milestone-1 test harness: plain JSON gateway frames (no ETF, no zstd-stream),
+        // which a local mock server can speak. The ETF/zstd path is compiled and
+        // cfg-covered but needs a Spacebar-shaped server to exercise.
+        dc_gateway::set_json_encoding(true);
         let fonts: Vec<Cow<[u8]>> = FONT_ASSETS.iter().map(|f| Cow::Borrowed(*f)).collect();
         cx.text_system()
             .add_fonts(fonts)
@@ -163,6 +167,49 @@ pub fn run() {
                 this.session.guilds = guilds;
                 cx.notify();
             });
+
+            // Then the gateway: the live connection that carries dispatches into
+            // `dc-state` (not carried yet), for now shown as event lines.
+            let server_gateway = server.gateway.clone();
+            let server_token = server::token();
+            let mut async_cx2 = gpui::AsyncApp::clone(&cx);
+            if let Some(token) = server_token {
+                log(&format!("gateway spawn to {server_gateway}"));
+                let config = dc_gateway::Config {
+                    token: dc_proto::secrets::Token::new(token),
+                    identity: dc_proto::identity::Identity::new(),
+                    state: dc_proto::identity::IdentifyState::default(),
+                    gateway_url: Some(server_gateway),
+                };
+                let mut async_cx = async_cx2;
+                wasm_bindgen_futures::spawn_local(async move {
+                    let mut count = 0u32;
+                    let (_commands, mut events) = dc_gateway::spawn(config);
+                    while let Some(event) = events.recv().await {
+                        count += 1;
+                        if count <= 2 {
+                            log(&format!("gateway event: {event:?}"));
+                        }
+                        let line = match event {
+                            dc_gateway::Event::Connected => "gateway connected".to_owned(),
+                            dc_gateway::Event::Dispatch { name, .. } => {
+                                format!("dispatch: {name}")
+                            }
+                            dc_gateway::Event::Reconnecting { delay } => {
+                                format!("gateway reconnecting in {delay:?}")
+                            }
+                            _ => String::new(),
+                        };
+                        if line.is_empty() {
+                            continue;
+                        }
+                        async_cx.update_entity(&shell, |this, cx| {
+                            this.session.guilds.push(line);
+                            cx.notify();
+                        });
+                    }
+                });
+            }
         });
     });
 }

@@ -102,10 +102,10 @@ index 5a5f2fd7..b5a84580 100644
      use super::CredentialError;
  
 diff --git a/crates/dc-gateway/Cargo.toml b/crates/dc-gateway/Cargo.toml
-index 0ae5a17f..b8ae352a 100644
+index 0ae5a17f..f91a541e 100644
 --- a/crates/dc-gateway/Cargo.toml
 +++ b/crates/dc-gateway/Cargo.toml
-@@ -7,15 +7,32 @@ publish.workspace = true
+@@ -7,15 +7,39 @@ publish.workspace = true
  
  [dependencies]
  dc-proto.workspace = true
@@ -114,16 +114,18 @@ index 0ae5a17f..b8ae352a 100644
  rand.workspace = true
  serde_json.workspace = true
  thiserror.workspace = true
- tokio.workspace = true
--tokio-tungstenite.workspace = true
- tracing.workspace = true
++tracing.workspace = true
 +
 +# Native-only transports and codecs: none of these cross-compile to wasm32 (BoringSSL,
 +# libzstd, tokio's net stack). The browser build gets its socket from `web-sys`
 +# (src/web_ws.rs) and its decompression from `ruzstd` (src/compression.rs).
++# `tokio` is inherited here for the workspace's full feature set; the wasm target
++# table below carries the browser-safe subset (`net` and `rt-multi-thread` do not exist).
 +[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ tokio.workspace = true
 +dc-http.workspace = true
-+tokio-tungstenite.workspace = true
+ tokio-tungstenite.workspace = true
+-tracing.workspace = true
  zstd.workspace = true
  
 +# Browser build: the page's own WebSocket, bridged to the tungstenite message stream the
@@ -132,11 +134,16 @@ index 0ae5a17f..b8ae352a 100644
 +js-sys = "0.3"
 +# Decode-only zstd for `compress=zstd-stream`; the client never compresses.
 +ruzstd = "0.9"
-+# The message types only ΓÇö the browser performs the handshake, so no TLS/http features.
++# The message types only ∩┐╜?" the browser performs the handshake, so no TLS/http features.
 +tungstenite = { version = "0.29", default-features = false }
 +wasm-bindgen = "0.2.130"
 +wasm-bindgen-futures = "0.4"
++gloo-timers = { version = "0.3", features = ["futures"] }
++web-time = "1"
 +web-sys = { version = "0.3", features = ["WebSocket", "MessageEvent", "ErrorEvent", "BinaryType", "EventTarget"] }
++# The wasm-safe subset of tokio: the session's channels and timers. `net` (needs mio)
++# and `rt-multi-thread` do not exist in the browser.
++tokio = { version = "1", features = ["sync", "time", "macros"] }
 +
  [dev-dependencies]
 -anyhow.workspace = true
@@ -155,7 +162,7 @@ index 750d3daf..ed80d9e3 100644
      let run = async {
          let mut ready = false;
 diff --git a/crates/dc-gateway/src/compression.rs b/crates/dc-gateway/src/compression.rs
-index f0af0bac..6fd07cc9 100644
+index f0af0bac..d92eedd4 100644
 --- a/crates/dc-gateway/src/compression.rs
 +++ b/crates/dc-gateway/src/compression.rs
 @@ -1,16 +1,27 @@
@@ -187,7 +194,7 @@ index f0af0bac..6fd07cc9 100644
  impl Inflater {
      pub fn new() -> io::Result<Self> {
          Ok(Self {
-@@ -42,7 +53,106 @@ impl Inflater {
+@@ -42,7 +53,108 @@ impl Inflater {
      }
  }
  
@@ -259,8 +266,10 @@ index f0af0bac..6fd07cc9 100644
 +            }
 +        }
 +        drain(&mut self.decoder, &mut message)?;
++        // `pending` borrows `self.staged`, so take the bytes out before writing back.
++        let remainder = pending.to_vec();
 +        self.staged.clear();
-+        self.staged.extend_from_slice(pending);
++        self.staged.extend_from_slice(&remainder);
 +        Ok(message)
 +    }
 +}
@@ -295,7 +304,7 @@ index f0af0bac..6fd07cc9 100644
  mod tests {
      use super::*;
      use zstd::stream::raw::Encoder;
-@@ -94,3 +204,48 @@ mod tests {
+@@ -94,3 +206,48 @@ mod tests {
          );
      }
  }
@@ -346,7 +355,7 @@ index f0af0bac..6fd07cc9 100644
 +}
 \ No newline at end of file
 diff --git a/crates/dc-gateway/src/lib.rs b/crates/dc-gateway/src/lib.rs
-index 8bc7b1af..2ee361e0 100644
+index 8bc7b1af..b0532aa4 100644
 --- a/crates/dc-gateway/src/lib.rs
 +++ b/crates/dc-gateway/src/lib.rs
 @@ -4,6 +4,9 @@
@@ -359,7 +368,27 @@ index 8bc7b1af..2ee361e0 100644
  
  use backoff::Backoff;
  use compression::Inflater;
-@@ -25,10 +28,24 @@ pub fn set_json_encoding(enabled: bool) {
+@@ -16,7 +19,18 @@ use rand::Rng;
+ use serde_json::{Value, json};
+ use std::collections::VecDeque;
+ use std::sync::atomic::{AtomicBool, Ordering};
+-use std::time::{Duration, Instant};
++use std::time::Duration;
++#[cfg(not(target_arch = "wasm32"))]
++use std::time::Instant;
++#[cfg(target_arch = "wasm32")]
++use web_time::Instant;
++// The session's clock: the page's performance clock in the browser (`tokio`'s
++// clock falls back to `std::time::Instant` on wasm, which panics: "time not
++// implemented on this platform"), tokio's own on the desktop.
++#[cfg(not(target_arch = "wasm32"))]
++type SessionInstant = tokio::time::Instant;
++#[cfg(target_arch = "wasm32")]
++type SessionInstant = web_time::Instant;
+ 
+ static JSON_ENCODING: AtomicBool = AtomicBool::new(false);
+ 
+@@ -25,10 +39,24 @@ pub fn set_json_encoding(enabled: bool) {
      JSON_ENCODING.store(enabled, Ordering::Relaxed);
  }
  use tokio::sync::mpsc;
@@ -384,7 +413,7 @@ index 8bc7b1af..2ee361e0 100644
  use tracing::{debug, info, warn};
  
  /// `tu` in module 868: the `helloTimeout` set as `_connect` begins, so it covers the socket's connect and OP_HELLO.
-@@ -44,7 +61,14 @@ const CLOSE_RECONNECT: u16 = 4000;
+@@ -44,7 +72,14 @@ const CLOSE_RECONNECT: u16 = 4000;
  const MAX_FAILS_BEFORE_RESET: u32 = 4;
  const MAX_PENDING_SENDS: usize = 64;
  
@@ -399,7 +428,7 @@ index 8bc7b1af..2ee361e0 100644
  
  #[derive(Debug)]
  pub enum Event {
-@@ -130,6 +154,21 @@ pub struct Config {
+@@ -130,6 +165,21 @@ pub struct Config {
      pub token: Token,
      pub identity: Identity,
      pub state: IdentifyState,
@@ -421,7 +450,16 @@ index 8bc7b1af..2ee361e0 100644
  }
  
  #[derive(Debug, PartialEq)]
-@@ -202,7 +241,12 @@ pub fn spawn(
+@@ -147,7 +197,7 @@ struct Session {
+     seq: u64,
+     session_id: Option<String>,
+     resume_url: Option<String>,
+-    last_ack: Option<Instant>,
++    last_ack: Option<SessionInstant>,
+     active: bool,
+     identified: bool,
+     pending_sends: VecDeque<(Op, Value)>,
+@@ -202,7 +252,12 @@ pub fn spawn(
          voice: None,
          socket_json: false,
      };
@@ -434,13 +472,104 @@ index 8bc7b1af..2ee361e0 100644
      (command_tx, event_rx)
  }
  
-@@ -291,8 +335,15 @@ impl Session {
+@@ -213,7 +268,7 @@ impl Session {
  
-     /// The socket the web app's page opens: Chromium's handshake and upgrade headers (`dc_http::chromium`), from
-     /// the page's origin, with its user agent and language.
-+    #[cfg(not(target_arch = "wasm32"))]
-     async fn connect(&mut self) -> Result<Socket, dc_http::chromium::SocketError> {
+     async fn run(mut self) {
+         loop {
+-            let attempt = tokio::time::Instant::now();
++            let attempt = SessionInstant::now();
+             let next = match tokio::time::timeout(CONNECT_TIMEOUT, self.connect()).await {
+                 Ok(Ok(socket)) => self.drive(socket, attempt + HELLO_TIMEOUT).await,
+                 Ok(Err(error)) => {
+@@ -230,6 +285,16 @@ impl Session {
+                     Next::Reconnect
+                 }
+             };
++            #[cfg(target_arch = "wasm32")]
++            // No tokio runtime (so no time driver) exists on wasm: the browser's own
++            // WebSocket timeout ends a wedged connect.
++            let next = match self.connect().await {
++                Ok(socket) => self.drive(socket, attempt + HELLO_TIMEOUT).await,
++                Err(error) => {
++                    warn!("gateway connect failed: {error}");
++                    Next::Reconnect
++                }
++            };
+             match next {
+                 Next::Stop => return,
+                 Next::ReconnectNow => {}
+@@ -263,36 +328,55 @@ impl Session {
+     /// The backoff wait between connections. Commands still arrive: sends queue for the next session, and a system
+     /// event that resets the backoff ends the wait (`resetBackoff` while `willReconnect()`: `_connect()` at once).
+     async fn wait(&mut self, delay: Duration) -> Next {
+-        let until = tokio::time::Instant::now() + delay;
+-        loop {
+-            tokio::select! {
+-                () = tokio::time::sleep_until(until) => return Next::Reconnect,
+-                command = self.commands.recv() => match command {
+-                    None | Some(Command::Shutdown) => return Next::Stop,
+-                    Some(Command::SetActive(active)) => self.active = active,
+-                    Some(Command::SetToken(token)) => self.config.token = token,
+-                    Some(Command::Send { op, data }) => {
+-                        if op == Op::VoiceStateUpdate {
+-                            self.voice = (!data["channel_id"].is_null()).then(|| data.clone());
+-                        }
+-                        enqueue_pending_send(&mut self.pending_sends, op, data);
++    let until = SessionInstant::now() + delay;
++    // Both variants wait the backoff while commands still arrive: a send queues for
++    // the next session, and a system event that resets the backoff reconnects at once.
++    // The browser's timer is the page's own (`tokio`'s needs a runtime time driver).
++    loop {
++        #[cfg(not(target_arch = "wasm32"))]
++        let wait_branch = tokio::time::sleep_until(until);
++        #[cfg(target_arch = "wasm32")]
++        let wait_branch = gloo_timers::future::TimeoutFuture::new(delay.as_millis() as u32);
++        tokio::pin!(wait_branch);
++        let next = futures_util::select! {
++            () = wait_branch => Next::Reconnect,
++            command = self.commands.recv() => match command {
++                None | Some(Command::Shutdown) => Next::Stop,
++                Some(Command::SetActive(active)) => { self.active = active; continue; }
++                Some(Command::SetToken(token)) => { self.config.token = token; continue; }
++                Some(Command::Send { op, data }) => {
++                    if op == Op::VoiceStateUpdate {
++                        self.voice = (!data["channel_id"].is_null()).then(|| data.clone());
+                     }
+-                    Some(Command::System(event)) => {
+-                        if event.expedite().is_none_or(|expedite| expedite.reset) {
+-                            info!(?event, "gateway backoff reset; reconnecting now");
+-                            self.backoff.succeed();
+-                            return Next::ReconnectNow;
+-                        }
++                    enqueue_pending_send(&mut self.pending_sends, op, data);
++                    continue;
++                }
++                Some(Command::System(event)) => {
++                    if event.expedite().is_none_or(|expedite| expedite.reset) {
++                        info!(?event, "gateway backoff reset; reconnecting now");
++                        self.backoff.succeed();
++                        Next::ReconnectNow
++                    } else {
++                        continue;
+                     }
+-                },
+-            }
+-        }
++                }
++            },
++        };
++        return next;
+     }
++}
+ 
+-    /// The socket the web app's page opens: Chromium's handshake and upgrade headers (`dc_http::chromium`), from
+-    /// the page's origin, with its user agent and language.
+-    async fn connect(&mut self) -> Result<Socket, dc_http::chromium::SocketError> {
 -        let base = self.resume_url.as_deref().unwrap_or(pin::GATEWAY_ENDPOINT);
++    /// The socket the desktop app opens: Chromium's handshake and upgrade headers (`dc_http::chromium`), from
++/// the page's origin, with its user agent and language.
++#[cfg(not(target_arch = "wasm32"))]
++async fn connect(&mut self) -> Result<Socket, dc_http::chromium::SocketError> {
 +        // A resume URL wins while one lasts; else the configured override (a fork's
 +        // self-hosted Spacebar gateway); else the pinned endpoint.
 +        let base = self
@@ -451,12 +580,12 @@ index 8bc7b1af..2ee361e0 100644
          let json = JSON_ENCODING.load(Ordering::Relaxed);
          self.socket_json = json;
          let url = gateway_url_for(base, json);
-@@ -311,6 +362,27 @@ impl Session {
+@@ -311,6 +395,27 @@ impl Session {
          .await
      }
  
 +    /// The browser build: hand the URL to the page's own `WebSocket`. There is no Chromium TLS
-+    /// profile and no Origin/user-agent override here ΓÇö page script may set neither, and the
++    /// profile and no Origin/user-agent override here ╬ô├ç├╢ page script may set neither, and the
 +    /// browser performs the handshake itself; a fork's `gateway_url` (Spacebar) accepts the
 +    /// page's origin.
 +    #[cfg(target_arch = "wasm32")]
@@ -479,7 +608,108 @@ index 8bc7b1af..2ee361e0 100644
      async fn send(
          &self,
          socket: &mut Socket,
-@@ -707,6 +779,7 @@ mod tests {
+@@ -360,7 +465,7 @@ impl Session {
+         } else {
+             self.identify(socket).await?;
+         }
+-        self.last_ack = Some(Instant::now());
++        self.last_ack = Some(SessionInstant::now());
+         Ok(())
+     }
+ 
+@@ -403,7 +508,7 @@ impl Session {
+         }
+     }
+ 
+-    async fn drive(&mut self, mut socket: Socket, hello_by: tokio::time::Instant) -> Next {
++    async fn drive(&mut self, mut socket: Socket, hello_by: SessionInstant) -> Next {
+         self.identified = false;
+         self.established = false;
+         self.immediate = false;
+@@ -414,7 +519,12 @@ impl Session {
+                 return Next::Reconnect;
+             }
+         };
++        #[cfg(not(target_arch = "wasm32"))]
+         let hello_deadline = tokio::time::sleep_until(hello_by);
++        #[cfg(target_arch = "wasm32")]
++        // No tokio time driver on wasm: a never-completing future, so the
++        // HELLO check degrades to "no timeout" instead of panicking.
++        let hello_deadline = std::future::pending::<()>();
+         tokio::pin!(hello_deadline);
+         let mut hello_seen = false;
+         let mut heartbeat_interval = Duration::from_secs(u64::MAX / 4);
+@@ -422,7 +532,7 @@ impl Session {
+         tokio::pin!(heartbeat);
+         let mut acked = true;
+         // `expeditedHeartbeatTimeout`.
+-        let far = tokio::time::Instant::now() + Duration::from_secs(u64::MAX / 8);
++        let far = SessionInstant::now() + Duration::from_secs(u64::MAX / 8);
+         let expedited = tokio::time::sleep_until(far);
+         tokio::pin!(expedited);
+         let mut expediting = false;
+@@ -446,7 +556,7 @@ impl Session {
+                     if !acked {
+                         // `_doHeartbeatInterval`: a pending expedited heartbeat has its own deadline.
+                         if expediting {
+-                            heartbeat.as_mut().reset(tokio::time::Instant::now() + heartbeat_interval);
++                            heartbeat.as_mut().reset(SessionInstant::now() + heartbeat_interval);
+                             continue;
+                         }
+                         warn!("gateway heartbeat was not acknowledged");
+@@ -457,7 +567,7 @@ impl Session {
+                     if self.heartbeat(&mut socket).await.is_err() {
+                         return Next::Reconnect;
+                     }
+-                    heartbeat.as_mut().reset(tokio::time::Instant::now() + heartbeat_interval);
++                    heartbeat.as_mut().reset(SessionInstant::now() + heartbeat_interval);
+                 }
+                 command = self.commands.recv() => match command {
+                     None | Some(Command::Shutdown) => {
+@@ -476,7 +586,7 @@ impl Session {
+                             if self.heartbeat(&mut socket).await.is_err() {
+                                 return Next::Reconnect;
+                             }
+-                            expedited.as_mut().reset(tokio::time::Instant::now() + expedite.timeout);
++                            expedited.as_mut().reset(SessionInstant::now() + expedite.timeout);
+                             expediting = true;
+                         }
+                         Some(Expedite { reset: false, .. }) => {}
+@@ -510,7 +620,7 @@ impl Session {
+                         Some(Ok(Message::Binary(bytes))) => {
+                             let frame_len = bytes.len();
+                             let res = inflater.feed(&bytes).map(|raw| {
+-                                inflated = Some(Instant::now());
++                                inflated = Some(SessionInstant::now());
+                                 if self.socket_json {
+                                     serde_json::from_slice::<Value>(&raw).map_err(|e| e.to_string())
+                                 } else {
+@@ -566,7 +676,7 @@ impl Session {
+                             let millis = payload["d"]["heartbeat_interval"].as_u64().unwrap_or(41_250);
+                             heartbeat_interval = Duration::from_millis(millis);
+                             let first = rand::rng().random_range(0..millis.max(1));
+-                            heartbeat.as_mut().reset(tokio::time::Instant::now() + Duration::from_millis(first));
++                            heartbeat.as_mut().reset(SessionInstant::now() + Duration::from_millis(first));
+                             acked = true;
+                             debug!("gateway hello, heartbeat every {millis} ms");
+                             self.emit(Event::Connected);
+@@ -583,13 +693,13 @@ impl Session {
+                             if std::mem::take(&mut expediting) {
+                                 debug!("gateway expedited heartbeat succeeded");
+                             }
+-                            self.last_ack = Some(Instant::now());
++                            self.last_ack = Some(SessionInstant::now());
+                         }
+                         Some(Op::Heartbeat) => {
+                             if self.heartbeat(&mut socket).await.is_err() {
+                                 return Next::Reconnect;
+                             }
+-                            heartbeat.as_mut().reset(tokio::time::Instant::now() + heartbeat_interval);
++                            heartbeat.as_mut().reset(SessionInstant::now() + heartbeat_interval);
+                         }
+                         Some(Op::Reconnect) => {
+                             let _ = close(&mut socket, CLOSE_RECONNECT).await;
+@@ -707,6 +817,7 @@ mod tests {
                  token: Token::new("t"),
                  identity: Identity::new(),
                  state: IdentifyState::default(),
@@ -487,7 +717,7 @@ index 8bc7b1af..2ee361e0 100644
              },
              events,
              commands,
-@@ -761,6 +834,7 @@ mod tests {
+@@ -761,6 +872,7 @@ mod tests {
                  token: Token::new("t"),
                  identity: Identity::new(),
                  state: IdentifyState::default(),

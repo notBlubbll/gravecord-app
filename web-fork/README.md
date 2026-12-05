@@ -10,51 +10,36 @@ against that workspace's vendored GPUI (`vendor/zed`, pinned + patched) and the
 
 | Path | What it is |
 |---|---|
-| `app-web/` | the wasm binary crate: entry point, login flow, session state, embedded fonts |
-| `crates/dc-webhttp/` | the browser fetch/WebSocket transport replacing `dc-http`'s Chromium stack |
+| `app-web/` | the wasm binary crate: entry point, endpoint switch, login flow, session state, embedded fonts |
 | `patches/gravecord-wasm.patch` | the changes to the existing `dc-*` crates (gateway, intl, auth) |
 
-## Reproducing
+Note: `crates/dc-webhttp` (the fetch/WebSocket transport) is part of the patch
+as a new crate.
 
-Against a gravecord checkout at the same commit:
-
-```bash
-git apply patches/gravecord-wasm.patch     # gateway/intl/auth wasm ports
-# copy app-web/ and crates/dc-webhttp/ into the checkout (they are new files)
-```
-
-Then, from the checkout root:
-
-```bash
-cargo build -p app-web --target wasm32-unknown-unknown --release
-wasm-bindgen target/wasm32-unknown-unknown/release/app_web.wasm --out-dir web-dist --target web
-python -m http.server 8081   # serve the checkout root; open /index.html
-```
-
-The page reads its server from the URL: `?api=http://host/api/v9` and the token
-from the fragment `#t=<token>` (fragments are never sent to the server, so a
-pasted link does not leak the token into an access log).
-
-## Verified state (2026-12-05)
+## Verified state (2026-12-06)
 
 - `cargo check -p app-web --target wasm32-unknown-unknown` — passes on the
-  workspace's pinned stable Rust 1.98.1.
-- Release wasm builds; the shell paints in headless Edge (WebGL fallback when
-  WebGPU is unavailable).
-- Login flow verified against a mock Spacebar-shaped API: `GET /users/@me` and
-  `GET /users/@me/guilds` fetch through `dc-webhttp` and render.
-- Desktop unaffected: `cargo check -p dc-gateway -p dc-intl -p dc-auth
-  -p dc-webhttp` and `cargo check -p gravecord` both pass under vcvars64.
+  workspace's pinned stable Rust 1.98.1 (single-threaded; no nightly needed).
+- Release wasm builds; the shell paints in a real browser (headless Edge,
+  WebGL fallback when WebGPU is unavailable).
+- **Login flow verified end to end against a mock Spacebar-shaped API**:
+  `GET /users/@me` → `signed in as …` + `GET /users/@me/guilds` → guild list,
+  rendered through GPUI.
+- **Endpoint switch verified**: URL params (`?api=`/`?gateway=`/`?cdn=`) >
+  saved choice (localStorage) > Discord; both directions exercised in a browser.
+- Desktop unaffected: `cargo check` passes for the changed crates and for
+  `gravecord` itself under vcvars64.
 
-## Known gaps (next milestones)
+## Known blockers (next milestones)
 
-- **Gateway not wired yet**: `dc-gateway` now has a wasm `WebSocket` transport
-  (`web_ws.rs`) and a `gateway_url` config field, but `app-web` does not
-  connect to it yet — that is the next step toward a live guild/channel view.
-- **No token login UI**: the token comes from the URL fragment; a real login
-  form (and `dc-auth`'s flow) is not ported.
-- **Voice**: out of scope for milestone 1; see the roadmap in the repo README
-  (Spacebar's WebRTC path).
-- **`App::spawn` does not pump on this wasm platform** — the login task is
-  driven by `wasm_bindgen_futures::spawn_local` with an owned `AsyncApp`
-  instead. Worth revisiting if gpui's wasm executor changes.
+- **Gateway runtime not verified.** `dc-gateway` compiles for wasm (WebSocket
+  transport, gateway_url override, connect-timeout removal, `web_time` clock),
+  but a live connect is blocked on one remaining refactor: the session's
+  heartbeat/cadence machinery uses tokio's time driver, which needs a tokio
+  runtime that the `wasm_bindgen_futures::spawn_local` architecture does not
+  provide. The `token` also needs a mock that speaks the `zstd-stream` framing.
+  Known remaining piece: swap the heartbeat interval timers for
+  `gloo_timers` (the backoff wait in `web-fork` already does this).
+- No token-login UI yet (token comes from the URL fragment `#t=`).
+- dc-state/UI wiring (guilds render as plain lines, not a real list).
+- Voice: out of scope for milestone 1; see the roadmap in the repo README.
