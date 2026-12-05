@@ -1,5 +1,10 @@
 # gravecord-web
 
+> **Status: stub.** The web port here is a working **GPUI-on-wasm demo**, not
+> the gravecord client. The client itself cannot target wasm (see *"the actual
+> wall"* below); making it web-runnable is a re-architecture project. The
+> desktop build workflow is complete and verified.
+
 GPUI-on-WebAssembly web port + the **full, verified build workflow** for both
 targets:
 
@@ -45,6 +50,20 @@ Foundation, WebView2, Credential Manager), which have no wasm equivalent at
 all. Making the client itself web-runnable is a re-architecture (browser
 WebTransport/WebRTC transport, WebCodecs media, IndexedDB credential store),
 not a build-flag change.
+
+Three of those blockers are structural, not effort:
+
+1. **CORS**: Discord's API and Gateway send no browser CORS headers, so a page
+   cannot call Discord directly — a relay proxy would be required, which
+   contradicts gravecord's "talks only to Discord, no gravecord server" design.
+2. **No UDP, no custom TLS**: the voice stack (RTP/UDP + DAVE) and wreq's
+   Chrome-ClientHello TLS stack cannot exist behind `fetch()`/`WSS`.
+3. **No OS surface**: global push-to-talk, tray, game detection, overlay,
+   credential store — browsers deliberately do not expose these.
+
+Zed itself, with a full company behind gpui, keeps gpui's wasm platform as an
+experiment/demo surface rather than a product — the same tier this repository
+targets.
 
 ## Repository layout
 
