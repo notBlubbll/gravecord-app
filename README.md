@@ -24,6 +24,28 @@ repository contains:
 - **the complete build workflow and documentation** for gravecord on Windows
   (`desktop/` + the sections below), which is where the real work was.
 
+### "Can't the real client just build for wasm?" — the actual wall
+
+Attempted, 2026-12-05: `cargo build --target wasm32-unknown-unknown -p
+gravecord` (with `getrandom`'s `js` feature enabled and the MSVC toolchain
+present). Three dependency-level walls, in order:
+
+1. `getrandom` — refused on wasm without its `js` feature. Flippable:
+   `getrandom = { version = "0.2.17", features = ["js"] }`.
+2. `aho-corasick` — builds C code through the `cc` crate; the MSVC host
+   toolchain cannot target `wasm32-unknown-unknown` (no wasm sysroot).
+3. `mio` — **refuses the target outright**, inside the crate itself:
+   `compile_error!("This wasm target is unsupported by mio. If using Tokio,
+   disable the net feature.")` — this comes from gravecord's
+   tokio/wreq-based networking, whose `net` feature is not droppable from the
+   outside.
+
+Behind those sit the `dc-*` crates' direct Win32 calls (WASAPI, Media
+Foundation, WebView2, Credential Manager), which have no wasm equivalent at
+all. Making the client itself web-runnable is a re-architecture (browser
+WebTransport/WebRTC transport, WebCodecs media, IndexedDB credential store),
+not a build-flag change.
+
 ## Repository layout
 
 ```
