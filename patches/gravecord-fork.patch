@@ -16,16 +16,25 @@ index c87c005a..4bb24442 100644
  tokio-btls = { git = "https://github.com/0x676e67/btls", rev = "129887582a538b8f4dcf371d15c953335312ca37" }
 +
 diff --git a/app/Cargo.toml b/app/Cargo.toml
-index d418da36..7c3d86d2 100644
+index d418da36..8d25c3cb 100644
 --- a/app/Cargo.toml
 +++ b/app/Cargo.toml
-@@ -23,24 +23,17 @@ percent-encoding = "2"
- dc-clips.workspace = true
+@@ -1,4 +1,4 @@
+-[package]
++﻿[package]
+ name = "gravecord"
+ version = "0.5.0"
+ edition.workspace = true
+@@ -20,30 +20,21 @@ uuid.workspace = true
+ zeroize.workspace = true
+ rand.workspace = true
+ percent-encoding = "2"
+-dc-clips.workspace = true
  dc-callsim = { path = "../crates/dc-callsim", optional = true }
  dc-gateway.workspace = true
 -dc-hotkey.workspace = true
  dc-intl.workspace = true
- dc-auth.workspace = true
+-dc-auth.workspace = true
 -dc-http.workspace = true
 +dc-http = { path = "../crates/dc-http-wasm", package = "dc-http-web" }
  dc-markdown.workspace = true
@@ -44,16 +53,26 @@ index d418da36..7c3d86d2 100644
 -dc-webhost.workspace = true
  dc-webauthn.workspace = true
  gpui = { path = "../vendor/zed/crates/gpui", default-features = false, features = ["windows-manifest"] }
- gpui_platform = { path = "../vendor/zed/crates/gpui_platform" }
-@@ -56,7 +49,6 @@ sha2 = "0.10"
+-gpui_platform = { path = "../vendor/zed/crates/gpui_platform" }
++gpui_platform = { path = "../vendor/zed/crates/gpui_platform", default-features = false }
+ crc32fast = "1.5"
+ image = { version = "0.25", default-features = false, features = ["png", "jpeg", "ico", "webp", "gif"] }
+ # The emoji sheets are read a band of rows at a time (`net.rs::SheetRows`): the version `image` decodes PNGs with.
+@@ -56,20 +47,16 @@ sha2 = "0.10"
  rasterlottie = { version = "=0.2.2", default-features = false }
  # The ClearURLs plugin runs the ClearURLs project's rules (plugins/clear_urls.rs); both crates are already in the tree.
  regex = "1"
 -openh264.workspace = true
- reqwest.workspace = true
+-reqwest.workspace = true
++reqwest = { path = "../crates/reqwest-web", package = "reqwest-web" }
  serde.workspace = true
  serde_json.workspace = true
-@@ -69,7 +61,6 @@ tracing-subscriber.workspace = true
+ sys-locale.workspace = true
+ futures-util.workspace = true
+-tokio.workspace = true
+-tokio-tungstenite.workspace = true
+ tracing.workspace = true
+ tracing-subscriber.workspace = true
  # gpui and its platform crates log through `log`: their warnings and errors are passed into the log file
  # (logging.rs::PlatformLog). Already in the lock through gpui.
  log = "0.4"
@@ -61,7 +80,7 @@ index d418da36..7c3d86d2 100644
  url.workspace = true
  # Styled display names (Nitro name effects) are drawn from glyph outlines: ttf-parser (MIT OR Apache-2.0, already pulled in by
  # gpui) reads the outlines, tiny-skia (BSD-3-Clause, already pulled in by rasterlottie) fills and strokes them.
-@@ -81,9 +72,35 @@ flate2 = "1"
+@@ -81,9 +68,43 @@ flate2 = "1"
  # MoreCommands' /transform normal forms (already in the lock through other crates).
  unicode-normalization = "0.1"
  unicode-bidi = "0.3"
@@ -70,10 +89,15 @@ index d418da36..7c3d86d2 100644
  
 +# The OS-bound feature crates: capture, encode, global input, presence IPC, tray-side detection and
 +# the embedded web views. A browser has no equivalents for any of them, so they stay out of the
-+# wasm graph entirely — which also keeps `tokio/net` (and therefore mio) off that build. Their
++# wasm graph entirely â€” which also keeps `tokio/net` (and therefore mio) off that build. Their
 +# call sites in `app/src` get `#[cfg(not(target_arch = "wasm32"))]` gates in turn.
 +[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
++dc-auth.workspace = true
++# Clips pulls dc-media (and openh264) for its encoding: out of the browser graph with it.
++dc-clips.workspace = true
 +dc-hotkey.workspace = true
++tokio.workspace = true
++tokio-tungstenite.workspace = true
 +dc-media.workspace = true
 +dc-overlay.workspace = true
 +dc-rpc.workspace = true
@@ -89,9 +113,12 @@ index d418da36..7c3d86d2 100644
 +# compile_error!); enabling it here unifies the feature for every crate in the graph that asks
 +# for 0.2, so the browser's crypto.getRandomValues becomes the source of randomness.
 +getrandom = { version = "0.2", features = ["js"] }
++# The wasm-safe subset of tokio: the session's channels, timers and task spawning. `net` (needs
++# mio) has no browser equivalent — sockets there come from `fetch` and `WebSocket`.
++tokio = { version = "1", default-features = false, features = ["sync", "time", "macros", "rt"] }
 +# The browser transport: `fetch` and `WebSocket` behind web-sys, in place of dc-http's pinned
-+# Chromium TLS stack (which needs real sockets and BoringSSL). It is a separate package name —
-+# Cargo forbids two packages named `dc-http` in one workspace — but app code still spells it
++# Chromium TLS stack (which needs real sockets and BoringSSL). It is a separate package name â€”
++# Cargo forbids two packages named `dc-http` in one workspace â€” but app code still spells it
 +# `dc_http`, so the desktop sources compile against either unchanged.
 +dc-http = { path = "../crates/dc-http-wasm", package = "dc-http-web" }
 +
