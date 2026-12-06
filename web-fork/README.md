@@ -6,60 +6,65 @@ is **not** a standalone crate: it lives inside a gravecord checkout and builds
 against that workspace's vendored GPUI (`vendor/zed`, pinned + patched) and the
 `dc-*` crates.
 
+## Endpoints are a compile-time switch, not edits
+
+`crates/dc-proto/build.rs` generates the four network endpoints into
+`$OUT_DIR/generated_pin.rs`; `src/pin.rs` includes it. Every build — desktop or
+wasm — therefore carries exactly the endpoints it was compiled for, and a bad
+value fails the build instead of failing at runtime:
+
+```text
+SPACEBAR_API_BASE   default https://api.rory.server.spacebar.chat/api/v9
+SPACEBAR_GATEWAY    default wss://gateway.rory.server.spacebar.chat:443
+SPACEBAR_CDN        default cdn.rory.server.spacebar.chat
+SPACEBAR_ORIGIN     default https://spacebar.chat
+SPACEBAR_APP_TITLE  default "Spacebar" (window title + resource metadata)
+```
+
+Change one variable and rebuild — REST, gateway WebSocket, CDN fetches
+(attachments, avatars) and the app name all follow. The default is the public
+Spacebar instance, probed live (`/api/v9/gateway` returns the gateway above;
+`/ping` identifies "Spacebar Staging Official").
+
 ## What is here
 
 | Path | What it is |
 |---|---|
 | `app-web/` | the wasm binary crate: entry point, endpoint switch, login flow, session state, embedded fonts |
-| `patches/gravecord-wasm.patch` | the changes to the existing `dc-*` crates (gateway, intl, auth, webhttp) |
-
-## Default target: the public Spacebar instance
-
-Unless the URL says otherwise, the page talks to spacebar.chat's own public
-`rory` instance — probed live: API `https://api.rory.server.spacebar.chat/api/v9`,
-gateway `wss://gateway.rory.server.spacebar.chat:443` (the value the API's own
-`/gateway` reply returns), CDN `cdn.rory.server.spacebar.chat`. The instance is
-CORS-open by reflection, so a browser page can talk to it directly. A self-hosted
-instance is selected by URL parameters, or by editing the three consts at the top
-of `app-web/src/server.rs`.
-
-URL contract: `?api=…` `?gateway=…` `?cdn=…` (first visit) and `#t=<token>`
-(fragment, never sent to the server).
+| `crates/dc-proto/build.rs` | the compile-time endpoint generator |
+| `patches/gravecord-wasm.patch` | the changes to the existing `dc-*` crates (gateway, intl, auth, webhttp, pin) |
 
 ## Verified state (2026-12-06)
 
 - `cargo check -p app-web --target wasm32-unknown-unknown` — passes on the
   workspace's pinned **stable** Rust 1.98.1 (no nightly needed).
-- Desktop unaffected: `cargo check -p dc-gateway -p dc-intl -p dc-auth
-  -p dc-webhttp` and `cargo check -p gravecord` both pass under vcvars64.
+- Desktop unaffected: `cargo check` passes for the changed crates and for
+  `gravecord` itself under vcvars64; the release binary carries the Spacebar
+  endpoints and the "Spacebar" name (checked in the exe).
 - **REST verified against the live Spacebar instance**: a fetch of `/users/@me`
-  returns the instance's own answer (HTTP 400 for an invalid token — the client
-  renders the server's message).
+  returns the instance's own answer (HTTP 400 for an invalid token).
 - **Gateway verified against the live Spacebar gateway** (transport level):
-  the session opens the WebSocket, enters `drive()`, sends nothing until HELLO,
-  and stays connected for the whole test with no panics and no reconnect storm.
-  The full IDENTIFY → READY → GUILD_CREATE path needs **a valid token** (the
-  public instance's account) to exercise.
-- **Verified in a real browser**: the shell paints (headless Edge, WebGL
-  fallback when WebGPU is unavailable); the earlier login/session flow was
+  the session opens the WebSocket, enters `drive()`, and stays connected for
+  the whole test with no panics and no reconnect storm. IDENTIFY → READY →
+  GUILD_CREATE needs a **valid token** on the instance to exercise.
+- Browser shell paints (headless Edge, WebGL fallback); the full login flow was
   verified against a local mock API with the same code path.
 
-Two wasm-only bugs were found and fixed along the way, both worth knowing:
+Two wasm-only bugs found and fixed:
 
-1. `tokio::time::*` has no time driver outside a runtime, and its clock falls
-   back to the unsupported `std::time::Instant` on wasm — the session now uses
-   `web_time` and a per-target `Timer` (tokio's sleep on the desktop, the page's
-   `setTimeout` in the browser).
-2. `setTimeout`'s delay is a signed 32-bit number, so the session's "never"
-   arm (`u64::MAX / 4` seconds) must be clamped to `i32::MAX` — otherwise it
-   wrapped to a negative value, fired instantly, and reconnect-stormed.
+1. `tokio::time::*` has no time driver outside a runtime and its clock falls
+   back to the panicking `std::time::Instant` on wasm — the session now uses
+   `web_time` plus a per-target `Timer`.
+2. `setTimeout`'s delay is signed 32-bit: the session's "never" arm
+   (`u64::MAX / 4` s) wrapped negative, fired instantly, and reconnect-stormed —
+   now clamped to `i32::MAX`.
 
-## Known gaps (next milestones)
+## Known gaps
 
-- The gateway's live IDENTIFY → READY flow is untested for want of a valid
-  token; the transport is verified up to HELLO.
-- No token-login UI yet (the token comes from the URL fragment).
-- dc-state/UI wiring: guilds render as plain lines, not a real list.
-- Voice: out of scope for milestone 1; see the roadmap in the repo README.
-- The wasm build carries diagnostic `[gw]` console logs; remove them once the
-  live flow works.
+- Live IDENTIFY → READY is untested for want of a valid token.
+- No token-login UI (the token comes from the URL fragment `#t=`).
+- Guilds render as plain lines, not a real list; `dc-state` is not wired.
+- Discord-only extras stay on Discord hosts by design: game-detection
+  manifests, emoji sprite sheets, the QR remote-auth socket.
+- Diagnostic `[gw]` console logs are still compiled in.
+- Voice: out of scope for milestone 1.
