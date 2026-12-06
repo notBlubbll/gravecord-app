@@ -1,5 +1,5 @@
-//! Which server this page talks to: the pinned Discord endpoints by default, a
-//! self-hosted Spacebar instance when the page (or a saved choice) says so.
+//! Which server this page talks to: the public Spacebar instance by default,
+//! Discord when the page (or a saved choice) says so.
 //!
 //! One switch drives everything: the REST base of `dc-webhttp`, the gateway base
 //! handed to `dc-gateway`, and the CDN host assets are fetched from. Resolution
@@ -10,6 +10,11 @@ use gpui::SharedString;
 
 /// The pinned Discord endpoints, as `dc-proto` carries them.
 const DISCORD_API: &str = "https://discordapp.com/api/v9";
+/// The public Spacebar instance (spacebar.chat's own `rory` server):
+/// the fork's default target, live and CORS-open.
+const SPACEBAR_API: &str = "https://api.rory.server.spacebar.chat/api/v9";
+const SPACEBAR_GATEWAY: &str = "wss://gateway.rory.server.spacebar.chat:443";
+const SPACEBAR_CDN: &str = "cdn.rory.server.spacebar.chat";
 const DISCORD_GATEWAY: &str = "wss://gateway.discord.gg";
 const DISCORD_CDN: &str = "cdn.discordapp.com";
 
@@ -24,6 +29,17 @@ pub struct Server {
 
 impl Server {
     /// The pinned Discord endpoints.
+    /// The public Spacebar instance this fork targets: spacebar.chat's own
+    /// `rory` server. The gateway and CDN come from its API response.
+    pub fn spacebar() -> Self {
+        Self {
+            api: SPACEBAR_API.to_owned(),
+            gateway: SPACEBAR_GATEWAY.to_owned(),
+            cdn: SPACEBAR_CDN.to_owned(),
+        }
+    }
+
+    /// The pinned Discord endpoints, as `dc-proto` carries them.
     pub fn discord() -> Self {
         Self {
             api: DISCORD_API.to_owned(),
@@ -89,7 +105,7 @@ pub fn selected_server() -> Server {
         let mut server = from_link
             .map(Server::from_api)
             .or_else(Server::from_storage)
-            .unwrap_or_else(Server::discord);
+            .unwrap_or_else(Server::spacebar);
         if let Some(gateway) = gateway {
             server.gateway = gateway;
         }
@@ -101,7 +117,7 @@ pub fn selected_server() -> Server {
         }
         return server;
     }
-    Server::from_storage().unwrap_or_else(Server::discord)
+    Server::from_storage().unwrap_or_else(Server::spacebar)
 }
 
 /// The token from the URL fragment (`#t=…`): fragments are never sent to the

@@ -1,4 +1,4 @@
-﻿diff --git a/Cargo.toml b/Cargo.toml
+diff --git a/Cargo.toml b/Cargo.toml
 index c87c005a..4bb24442 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
@@ -134,7 +134,7 @@ index 0ae5a17f..f91a541e 100644
 +js-sys = "0.3"
 +# Decode-only zstd for `compress=zstd-stream`; the client never compresses.
 +ruzstd = "0.9"
-+# The message types only ∩┐╜?" the browser performs the handshake, so no TLS/http features.
++# The message types only �?" the browser performs the handshake, so no TLS/http features.
 +tungstenite = { version = "0.29", default-features = false }
 +wasm-bindgen = "0.2.130"
 +wasm-bindgen-futures = "0.4"
@@ -169,7 +169,7 @@ index f0af0bac..d92eedd4 100644
  //! `compress=zstd-stream`: one zstd stream for the life of a socket, one flushed block per WebSocket message.
 +//!
 +//! Native builds decode with `zstd`'s raw streaming decoder. Browser builds cannot link libzstd,
-+//! so they decode with `ruzstd` instead ΓÇö pure Rust, and decode-only, which is all the client is:
++//! so they decode with `ruzstd` instead — pure Rust, and decode-only, which is all the client is:
 +//! the server compresses, the client only inflates. Both backends keep the same `Inflater`
 +//! interface and the same contract: `feed` takes the compressed bytes of one WebSocket message
 +//! and returns the decompressed payload, carrying decoder state across messages because one zstd
@@ -209,7 +209,7 @@ index f0af0bac..d92eedd4 100644
 +/// block is present. Each server flush starts a fresh frame within the same socket, so when a
 +/// frame finishes and more bytes have arrived, the decoder re-inits on them. The frame header is
 +/// assumed to travel with the first block of the connection's first message, as the raw encoder
-+/// emits it ΓÇö a message boundary never splits a header.
++/// emits it — a message boundary never splits a header.
 +#[cfg(target_arch = "wasm32")]
 +pub struct Inflater {
 +    decoder: FrameDecoder,
@@ -284,8 +284,8 @@ index f0af0bac..d92eedd4 100644
 +    io::Error::new(io::ErrorKind::InvalidData, "gateway message too large")
 +}
 +
-+/// Collects everything the decoder currently holds ΓÇö everything past the window it must retain
-+/// for matches still to come ΓÇö into `message`.
++/// Collects everything the decoder currently holds — everything past the window it must retain
++/// for matches still to come — into `message`.
 +#[cfg(target_arch = "wasm32")]
 +fn drain(decoder: &mut FrameDecoder, message: &mut Vec<u8>) -> io::Result<()> {
 +    while let Some(chunk) = decoder.collect() {
@@ -355,7 +355,7 @@ index f0af0bac..d92eedd4 100644
 +}
 \ No newline at end of file
 diff --git a/crates/dc-gateway/src/lib.rs b/crates/dc-gateway/src/lib.rs
-index 8bc7b1af..b0532aa4 100644
+index 8bc7b1af..adbd7f6a 100644
 --- a/crates/dc-gateway/src/lib.rs
 +++ b/crates/dc-gateway/src/lib.rs
 @@ -4,6 +4,9 @@
@@ -459,7 +459,27 @@ index 8bc7b1af..b0532aa4 100644
      active: bool,
      identified: bool,
      pending_sends: VecDeque<(Op, Value)>,
-@@ -202,7 +252,12 @@ pub fn spawn(
+@@ -177,12 +227,19 @@ pub fn gateway_url(base: &str) -> String {
+ }
+ 
+ /// Runs on the current tokio runtime until `Shutdown` or an authentication failure.
++#[cfg(target_arch = "wasm32")]
++fn gwlog(msg: &str) {
++    web_sys::console::log_1(&format!("[gw] {msg}").into());
++}
++
+ pub fn spawn(
+     config: Config,
+ ) -> (
+     mpsc::UnboundedSender<Command>,
+     mpsc::UnboundedReceiver<Event>,
+ ) {
++    #[cfg(target_arch = "wasm32")]
++    gwlog("spawn");
+     let (event_tx, event_rx) = mpsc::unbounded_channel();
+     let (command_tx, command_rx) = mpsc::unbounded_channel();
+     let session = Session {
+@@ -202,18 +259,84 @@ pub fn spawn(
          voice: None,
          socket_json: false,
      };
@@ -472,19 +492,96 @@ index 8bc7b1af..b0532aa4 100644
      (command_tx, event_rx)
  }
  
-@@ -213,7 +268,7 @@ impl Session {
++/// The session's cadence timer: `tokio::time::Sleep` on the desktop, the page's
++/// own timeout in the browser (`tokio`'s needs a runtime time driver, which the
++/// wasm build has none of).
++/// The session's cadence timer. The desktop uses `tokio`'s sleep directly (it is
++/// re-armed by its own `reset`); the browser cannot use it because tokio's time
++/// driver does not exist outside a runtime, so the page's own timeout is used.
++#[cfg(not(target_arch = "wasm32"))]
++type Timer = tokio::time::Sleep;
++
++/// One timer per target: `tokio`'s sleep on the desktop, the page's timeout in the browser.
++fn timer_new(delay: Duration) -> Timer {
++    #[cfg(not(target_arch = "wasm32"))]
++    {
++        tokio::time::sleep(delay)
++    }
++    #[cfg(target_arch = "wasm32")]
++    {
++        Timer::new(delay)
++    }
++}
++
++#[cfg(target_arch = "wasm32")]
++struct Timer(Option<gloo_timers::future::TimeoutFuture>);
++
++#[cfg(target_arch = "wasm32")]
++impl Timer {
++    fn new(delay: Duration) -> Self {
++        // `TimeoutFuture` reaches `setTimeout`, whose delay is a signed 32-bit
++        // count: anything above `i32::MAX` wraps to a negative value and fires at
++        // once, so the "never" arm the session starts from is capped instead.
++        let ms = delay.as_millis().min(i32::MAX as u128) as u32;
++        Self(Some(gloo_timers::future::TimeoutFuture::new(ms)))
++    }
++
++    /// Re-arm at an absolute instant; the browser's timer is armed by duration.
++    fn reset(mut self: std::pin::Pin<&mut Self>, at: SessionInstant) {
++        let wait = at.saturating_duration_since(SessionInstant::now());
++        // As in `new`: `setTimeout`'s delay must stay inside the signed 32-bit range.
++        let ms = wait.as_millis().min(i32::MAX as u128) as u32;
++        self.0 = Some(gloo_timers::future::TimeoutFuture::new(ms));
++    }
++}
++
++#[cfg(target_arch = "wasm32")]
++impl Future for Timer {
++    type Output = ();
++
++    fn poll(
++        mut self: std::pin::Pin<&mut Self>,
++        cx: &mut std::task::Context<'_>,
++    ) -> std::task::Poll<Self::Output> {
++        match &mut self.0 {
++            Some(future) => std::pin::Pin::new(future).poll(cx).map(|_| ()),
++            None => std::task::Poll::Pending,
++        }
++    }
++}
++
+ impl Session {
+     fn emit(&self, event: Event) {
+         let _ = self.events.send(event);
+     }
  
      async fn run(mut self) {
++        #[cfg(target_arch = "wasm32")]
++        gwlog("run");
          loop {
 -            let attempt = tokio::time::Instant::now();
 +            let attempt = SessionInstant::now();
++            #[cfg(not(target_arch = "wasm32"))]
              let next = match tokio::time::timeout(CONNECT_TIMEOUT, self.connect()).await {
                  Ok(Ok(socket)) => self.drive(socket, attempt + HELLO_TIMEOUT).await,
                  Ok(Err(error)) => {
-@@ -230,6 +285,16 @@ impl Session {
+@@ -230,6 +353,29 @@ impl Session {
                      Next::Reconnect
                  }
              };
++            #[cfg(target_arch = "wasm32")]
++            let next = match self.connect().await {
++                Ok(socket) => {
++                    let next = self.drive(socket, attempt + HELLO_TIMEOUT).await;
++                    #[cfg(target_arch = "wasm32")]
++                    gwlog(&format!("drive returned {next:?}"));
++                    next
++                }
++                Err(error) => {
++                    warn!("gateway connect failed: {error}");
++                    Next::Reconnect
++                }
++            };
 +            #[cfg(target_arch = "wasm32")]
 +            // No tokio runtime (so no time driver) exists on wasm: the browser's own
 +            // WebSocket timeout ends a wedged connect.
@@ -498,7 +595,7 @@ index 8bc7b1af..b0532aa4 100644
              match next {
                  Next::Stop => return,
                  Next::ReconnectNow => {}
-@@ -263,36 +328,55 @@ impl Session {
+@@ -263,36 +409,55 @@ impl Session {
      /// The backoff wait between connections. Commands still arrive: sends queue for the next session, and a system
      /// event that resets the backoff ends the wait (`resetBackoff` while `willReconnect()`: `_connect()` at once).
      async fn wait(&mut self, delay: Duration) -> Next {
@@ -525,7 +622,7 @@ index 8bc7b1af..b0532aa4 100644
 +        #[cfg(target_arch = "wasm32")]
 +        let wait_branch = gloo_timers::future::TimeoutFuture::new(delay.as_millis() as u32);
 +        tokio::pin!(wait_branch);
-+        let next = futures_util::select! {
++        let next = tokio::select! {
 +            () = wait_branch => Next::Reconnect,
 +            command = self.commands.recv() => match command {
 +                None | Some(Command::Shutdown) => Next::Stop,
@@ -580,16 +677,18 @@ index 8bc7b1af..b0532aa4 100644
          let json = JSON_ENCODING.load(Ordering::Relaxed);
          self.socket_json = json;
          let url = gateway_url_for(base, json);
-@@ -311,6 +395,27 @@ impl Session {
+@@ -311,6 +476,32 @@ impl Session {
          .await
      }
  
 +    /// The browser build: hand the URL to the page's own `WebSocket`. There is no Chromium TLS
-+    /// profile and no Origin/user-agent override here ╬ô├ç├╢ page script may set neither, and the
++    /// profile and no Origin/user-agent override here ΓÇö page script may set neither, and the
 +    /// browser performs the handshake itself; a fork's `gateway_url` (Spacebar) accepts the
 +    /// page's origin.
 +    #[cfg(target_arch = "wasm32")]
 +    async fn connect(&mut self) -> Result<Socket, web_ws::ConnectError> {
++        #[cfg(target_arch = "wasm32")]
++        gwlog("connect");
 +        // Same precedence as the desktop branch: resume URL, configured override, pinned end.
 +        let base = self
 +            .resume_url
@@ -602,13 +701,16 @@ index 8bc7b1af..b0532aa4 100644
 +        info!("gateway connecting to {base}");
 +        dc_proto::replay::record_gateway_send("connect", None, &Value::Null);
 +        let url = dc_proto::replay::rewrite(&url);
-+        web_ws::GatewayWs::open(&url)
++        let opened = web_ws::GatewayWs::open(&url);
++        #[cfg(target_arch = "wasm32")]
++        gwlog(&format!("connect opened: {:?}", opened.as_ref().map(|_| "ok").map_err(|e| e.to_string())));
++        opened
 +    }
 +
      async fn send(
          &self,
          socket: &mut Socket,
-@@ -360,7 +465,7 @@ impl Session {
+@@ -360,7 +551,7 @@ impl Session {
          } else {
              self.identify(socket).await?;
          }
@@ -617,16 +719,18 @@ index 8bc7b1af..b0532aa4 100644
          Ok(())
      }
  
-@@ -403,7 +508,7 @@ impl Session {
+@@ -403,7 +594,9 @@ impl Session {
          }
      }
  
 -    async fn drive(&mut self, mut socket: Socket, hello_by: tokio::time::Instant) -> Next {
 +    async fn drive(&mut self, mut socket: Socket, hello_by: SessionInstant) -> Next {
++        #[cfg(target_arch = "wasm32")]
++        gwlog("drive");
          self.identified = false;
          self.established = false;
          self.immediate = false;
-@@ -414,7 +519,12 @@ impl Session {
+@@ -414,16 +607,20 @@ impl Session {
                  return Next::Reconnect;
              }
          };
@@ -639,16 +743,19 @@ index 8bc7b1af..b0532aa4 100644
          tokio::pin!(hello_deadline);
          let mut hello_seen = false;
          let mut heartbeat_interval = Duration::from_secs(u64::MAX / 4);
-@@ -422,7 +532,7 @@ impl Session {
+-        let heartbeat = tokio::time::sleep(heartbeat_interval);
++        let heartbeat = timer_new(heartbeat_interval);
          tokio::pin!(heartbeat);
          let mut acked = true;
-         // `expeditedHeartbeatTimeout`.
+-        // `expeditedHeartbeatTimeout`.
 -        let far = tokio::time::Instant::now() + Duration::from_secs(u64::MAX / 8);
-+        let far = SessionInstant::now() + Duration::from_secs(u64::MAX / 8);
-         let expedited = tokio::time::sleep_until(far);
+-        let expedited = tokio::time::sleep_until(far);
++        // `expeditedHeartbeatTimeout`: far enough out to be "never" until it is armed.
++        let expedited = timer_new(Duration::from_secs(u64::MAX / 8));
          tokio::pin!(expedited);
          let mut expediting = false;
-@@ -446,7 +556,7 @@ impl Session {
+ 
+@@ -446,7 +643,7 @@ impl Session {
                      if !acked {
                          // `_doHeartbeatInterval`: a pending expedited heartbeat has its own deadline.
                          if expediting {
@@ -657,7 +764,7 @@ index 8bc7b1af..b0532aa4 100644
                              continue;
                          }
                          warn!("gateway heartbeat was not acknowledged");
-@@ -457,7 +567,7 @@ impl Session {
+@@ -457,7 +654,7 @@ impl Session {
                      if self.heartbeat(&mut socket).await.is_err() {
                          return Next::Reconnect;
                      }
@@ -666,7 +773,7 @@ index 8bc7b1af..b0532aa4 100644
                  }
                  command = self.commands.recv() => match command {
                      None | Some(Command::Shutdown) => {
-@@ -476,7 +586,7 @@ impl Session {
+@@ -476,7 +673,7 @@ impl Session {
                              if self.heartbeat(&mut socket).await.is_err() {
                                  return Next::Reconnect;
                              }
@@ -675,16 +782,65 @@ index 8bc7b1af..b0532aa4 100644
                              expediting = true;
                          }
                          Some(Expedite { reset: false, .. }) => {}
-@@ -510,7 +620,7 @@ impl Session {
+@@ -504,13 +701,27 @@ impl Session {
+                     }
+                 },
+                 frame = socket.next() => {
+-                    let decoding = Instant::now();
++                    #[cfg(not(target_arch = "wasm32"))]
++                    let decoding = std::time::Instant::now();
++                    #[cfg(not(target_arch = "wasm32"))]
+                     let mut inflated = None;
++                    #[cfg(target_arch = "wasm32")]
++                    gwlog(&format!(
++                        "raw frame: {:?}",
++                        frame.as_ref().map(|f| match f {
++                            Ok(Message::Text(t)) => format!("text {}", t.chars().take(120).collect::<String>()),
++                            Ok(Message::Binary(b)) => format!("bin {} bytes: {:02x?}", b.len(), &b.iter().take(16).copied().collect::<Vec<_>>()),
++                            other => format!("{other:?}"),
++                        })
++                    ));
+                     let (payload, frame_bytes): (Value, usize) = match frame {
                          Some(Ok(Message::Binary(bytes))) => {
                              let frame_len = bytes.len();
                              let res = inflater.feed(&bytes).map(|raw| {
 -                                inflated = Some(Instant::now());
-+                                inflated = Some(SessionInstant::now());
++                                #[cfg(not(target_arch = "wasm32"))]
++                                {
++                                    inflated = Some(std::time::Instant::now());
++                                }
                                  if self.socket_json {
                                      serde_json::from_slice::<Value>(&raw).map_err(|e| e.to_string())
                                  } else {
-@@ -566,7 +676,7 @@ impl Session {
+@@ -550,15 +761,20 @@ impl Session {
+                         }
+                         None => return self.on_close(1006, "stream ended".to_owned()),
+                     };
+-                    dc_proto::replay::record_gateway_recv(decoding, &payload);
+-                    if payload["t"] == "READY" {
+-                        // Where the READY frame's time went: read off the socket, inflated, unpacked (`start_trace`).
+-                        dc_proto::replay::stage("gw_ready_read", decoding.elapsed());
+-                        if let Some(inflated) = inflated {
+-                            dc_proto::replay::stage("gw_ready_inflated", inflated.elapsed());
++                    #[cfg(not(target_arch = "wasm32"))]
++                    {
++                        dc_proto::replay::record_gateway_recv(decoding, &payload);
++                        if payload["t"] == "READY" {
++                            // Where the READY frame's time went: read off the socket, inflated, unpacked (`start_trace`).
++                            dc_proto::replay::stage("gw_ready_read", decoding.elapsed());
++                            if let Some(inflated) = inflated {
++                                dc_proto::replay::stage("gw_ready_inflated", inflated.elapsed());
++                            }
++                            dc_proto::replay::stage("gw_ready_unpacked", Duration::ZERO);
+                         }
+-                        dc_proto::replay::stage("gw_ready_unpacked", Duration::ZERO);
+                     }
++                    #[cfg(target_arch = "wasm32")]
++                    gwlog(&format!("frame: {}", &payload.to_string().chars().take(200).collect::<String>()));
+                     let op = payload["op"].as_u64().and_then(Op::from_u64);
+                     match op {
+                         Some(Op::Hello) => {
+@@ -566,7 +782,7 @@ impl Session {
                              let millis = payload["d"]["heartbeat_interval"].as_u64().unwrap_or(41_250);
                              heartbeat_interval = Duration::from_millis(millis);
                              let first = rand::rng().random_range(0..millis.max(1));
@@ -693,7 +849,7 @@ index 8bc7b1af..b0532aa4 100644
                              acked = true;
                              debug!("gateway hello, heartbeat every {millis} ms");
                              self.emit(Event::Connected);
-@@ -583,13 +693,13 @@ impl Session {
+@@ -583,13 +799,13 @@ impl Session {
                              if std::mem::take(&mut expediting) {
                                  debug!("gateway expedited heartbeat succeeded");
                              }
@@ -709,7 +865,25 @@ index 8bc7b1af..b0532aa4 100644
                          }
                          Some(Op::Reconnect) => {
                              let _ = close(&mut socket, CLOSE_RECONNECT).await;
-@@ -707,6 +817,7 @@ mod tests {
+@@ -618,7 +834,16 @@ impl Session {
+                             }
+                             let name = payload["t"].as_str().unwrap_or_default().to_owned();
+                             let data = payload.get("d").cloned().unwrap_or(Value::Null);
+-                            let decode_ms = decoding.elapsed().as_millis();
++                            let decode_ms = {
++                                #[cfg(not(target_arch = "wasm32"))]
++                                {
++                                    decoding.elapsed().as_millis()
++                                }
++                                #[cfg(target_arch = "wasm32")]
++                                {
++                                                                0
++                                }
++                            };
+                             if decode_ms >= 5 {
+                                 debug!(
+                                     "gateway {name} decoded in {decode_ms} ms from {frame_bytes} compressed bytes",
+@@ -707,6 +932,7 @@ mod tests {
                  token: Token::new("t"),
                  identity: Identity::new(),
                  state: IdentifyState::default(),
@@ -717,7 +891,7 @@ index 8bc7b1af..b0532aa4 100644
              },
              events,
              commands,
-@@ -761,6 +872,7 @@ mod tests {
+@@ -761,6 +987,7 @@ mod tests {
                  token: Token::new("t"),
                  identity: Identity::new(),
                  state: IdentifyState::default(),

@@ -199,6 +199,12 @@ pub fn run() {
                                 format!("gateway reconnecting in {delay:?}")
                             }
                             _ => String::new(),
+                            dc_gateway::Event::Closed { code, reason } => {
+                                format!("gateway closed: {code} ({reason})")
+                            }
+                            dc_gateway::Event::AuthenticationFailed => {
+                                "gateway: authentication failed".to_owned()
+                            }
                         };
                         if line.is_empty() {
                             continue;

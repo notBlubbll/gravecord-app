@@ -11,35 +11,55 @@ against that workspace's vendored GPUI (`vendor/zed`, pinned + patched) and the
 | Path | What it is |
 |---|---|
 | `app-web/` | the wasm binary crate: entry point, endpoint switch, login flow, session state, embedded fonts |
-| `patches/gravecord-wasm.patch` | the changes to the existing `dc-*` crates (gateway, intl, auth) |
+| `patches/gravecord-wasm.patch` | the changes to the existing `dc-*` crates (gateway, intl, auth, webhttp) |
 
-Note: `crates/dc-webhttp` (the fetch/WebSocket transport) is part of the patch
-as a new crate.
+## Default target: the public Spacebar instance
+
+Unless the URL says otherwise, the page talks to spacebar.chat's own public
+`rory` instance — probed live: API `https://api.rory.server.spacebar.chat/api/v9`,
+gateway `wss://gateway.rory.server.spacebar.chat:443` (the value the API's own
+`/gateway` reply returns), CDN `cdn.rory.server.spacebar.chat`. The instance is
+CORS-open by reflection, so a browser page can talk to it directly. A self-hosted
+instance is selected by URL parameters, or by editing the three consts at the top
+of `app-web/src/server.rs`.
+
+URL contract: `?api=…` `?gateway=…` `?cdn=…` (first visit) and `#t=<token>`
+(fragment, never sent to the server).
 
 ## Verified state (2026-12-06)
 
 - `cargo check -p app-web --target wasm32-unknown-unknown` — passes on the
-  workspace's pinned stable Rust 1.98.1 (single-threaded; no nightly needed).
-- Release wasm builds; the shell paints in a real browser (headless Edge,
-  WebGL fallback when WebGPU is unavailable).
-- **Login flow verified end to end against a mock Spacebar-shaped API**:
-  `GET /users/@me` → `signed in as …` + `GET /users/@me/guilds` → guild list,
-  rendered through GPUI.
-- **Endpoint switch verified**: URL params (`?api=`/`?gateway=`/`?cdn=`) >
-  saved choice (localStorage) > Discord; both directions exercised in a browser.
-- Desktop unaffected: `cargo check` passes for the changed crates and for
-  `gravecord` itself under vcvars64.
+  workspace's pinned **stable** Rust 1.98.1 (no nightly needed).
+- Desktop unaffected: `cargo check -p dc-gateway -p dc-intl -p dc-auth
+  -p dc-webhttp` and `cargo check -p gravecord` both pass under vcvars64.
+- **REST verified against the live Spacebar instance**: a fetch of `/users/@me`
+  returns the instance's own answer (HTTP 400 for an invalid token — the client
+  renders the server's message).
+- **Gateway verified against the live Spacebar gateway** (transport level):
+  the session opens the WebSocket, enters `drive()`, sends nothing until HELLO,
+  and stays connected for the whole test with no panics and no reconnect storm.
+  The full IDENTIFY → READY → GUILD_CREATE path needs **a valid token** (the
+  public instance's account) to exercise.
+- **Verified in a real browser**: the shell paints (headless Edge, WebGL
+  fallback when WebGPU is unavailable); the earlier login/session flow was
+  verified against a local mock API with the same code path.
 
-## Known blockers (next milestones)
+Two wasm-only bugs were found and fixed along the way, both worth knowing:
 
-- **Gateway runtime not verified.** `dc-gateway` compiles for wasm (WebSocket
-  transport, gateway_url override, connect-timeout removal, `web_time` clock),
-  but a live connect is blocked on one remaining refactor: the session's
-  heartbeat/cadence machinery uses tokio's time driver, which needs a tokio
-  runtime that the `wasm_bindgen_futures::spawn_local` architecture does not
-  provide. The `token` also needs a mock that speaks the `zstd-stream` framing.
-  Known remaining piece: swap the heartbeat interval timers for
-  `gloo_timers` (the backoff wait in `web-fork` already does this).
-- No token-login UI yet (token comes from the URL fragment `#t=`).
-- dc-state/UI wiring (guilds render as plain lines, not a real list).
+1. `tokio::time::*` has no time driver outside a runtime, and its clock falls
+   back to the unsupported `std::time::Instant` on wasm — the session now uses
+   `web_time` and a per-target `Timer` (tokio's sleep on the desktop, the page's
+   `setTimeout` in the browser).
+2. `setTimeout`'s delay is a signed 32-bit number, so the session's "never"
+   arm (`u64::MAX / 4` seconds) must be clamped to `i32::MAX` — otherwise it
+   wrapped to a negative value, fired instantly, and reconnect-stormed.
+
+## Known gaps (next milestones)
+
+- The gateway's live IDENTIFY → READY flow is untested for want of a valid
+  token; the transport is verified up to HELLO.
+- No token-login UI yet (the token comes from the URL fragment).
+- dc-state/UI wiring: guilds render as plain lines, not a real list.
 - Voice: out of scope for milestone 1; see the roadmap in the repo README.
+- The wasm build carries diagnostic `[gw]` console logs; remove them once the
+  live flow works.
