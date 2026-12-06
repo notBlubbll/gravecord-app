@@ -125,6 +125,88 @@ index 20912861..4c04ab0e 100644
                      );
                      // Only Discord's hosts are fetched for a preview, whoever asked (`zip::load`).
                      if native.is_none() && zip::load(&url) != zip::Load::Discord {
+diff --git a/app/src/ui/dm_profile.rs b/app/src/ui/dm_profile.rs
+index f179772b..a9473da3 100644
+--- a/app/src/ui/dm_profile.rs
++++ b/app/src/ui/dm_profile.rs
+@@ -273,11 +273,11 @@ pub(super) fn is_profile_games_key(key: &str, user: Id) -> bool {
+ }
+ 
+ fn games_route(ids: &[String]) -> String {
+-    let mut url = reqwest::Url::parse("https://discord.com/api/v9/games").expect("constant URL");
++    let mut query = url::form_urlencoded::Serializer::new(String::new());
+     for id in ids {
+-        url.query_pairs_mut().append_pair("game_ids", id);
++        query.append_pair("game_ids", id);
+     }
+-    format!("/games?{}", url.query().unwrap_or_default())
++    format!("/games?{}", query.finish())
+ }
+ 
+ /// A `GET /games` record's icon hash: `media.icon` of type `hash` (module 997013 `getIconURL`), else the record's
+diff --git a/app/src/ui/inventory_feed.rs b/app/src/ui/inventory_feed.rs
+index 0751638f..8388494c 100644
+--- a/app/src/ui/inventory_feed.rs
++++ b/app/src/ui/inventory_feed.rs
+@@ -268,21 +268,16 @@ impl Root {
+                         conditions,
+                         chrono::Utc::now().timestamp_millis(),
+                     ) {
+-                        let mut url = reqwest::Url::parse(
+-                            "https://discord.com/api/v9/content-inventory/users/@me",
+-                        )
+-                        .expect("constant URL");
+-                        let mut query = url.query_pairs_mut();
++                        let mut query = url::form_urlencoded::Serializer::new(String::new());
+                         if let Some(cursor) = feed.and_then(|feed| feed.refresh_cursor()) {
+                             query.append_pair("refresh_token", cursor);
+                         }
+                         query
+                             .append_pair("for_game_profile", "false")
+                             .append_pair("feature", "inbox");
+-                        drop(query);
+                         let route = format!(
+                             "/content-inventory/users/@me?{}",
+-                            url.query().unwrap_or_default()
++                            query.finish()
+                         );
+                         let _ = this.requests.send(Request::Fetch {
+                             key: FEED_KEY.to_owned(),
+diff --git a/app/src/ui/inventory_popout.rs b/app/src/ui/inventory_popout.rs
+index 6b860324..0fd3100a 100644
+--- a/app/src/ui/inventory_popout.rs
++++ b/app/src/ui/inventory_popout.rs
+@@ -222,14 +222,13 @@ impl Root {
+             .collect();
+         // 920495 batches at most twenty game IDs.
+         for batch in games.chunks(20) {
+-            let mut url =
+-                reqwest::Url::parse("https://discord.com/api/v9/games").expect("constant URL");
++            let mut query = url::form_urlencoded::Serializer::new(String::new());
+             for id in batch {
+-                url.query_pairs_mut().append_pair("game_ids", id);
++                query.append_pair("game_ids", id);
+             }
+             let _ = self.requests.send(Request::Fetch {
+                 key: "inventory-games".to_owned(),
+-                route: format!("/games?{}", url.query().unwrap_or_default()),
++                route: format!("/games?{}", query.finish()),
+             });
+         }
+     }
+diff --git a/app/src/ui/plugin_hooks/title.rs b/app/src/ui/plugin_hooks/title.rs
+index b3bd2dd8..7d9d1290 100644
+--- a/app/src/ui/plugin_hooks/title.rs
++++ b/app/src/ui/plugin_hooks/title.rs
+@@ -32,7 +32,7 @@ impl Root {
+         if self.activities.oauth_title_active {
+             return;
+         }
+-        let wanted = window_base_title("gravecord");
++        let wanted = window_base_title(option_env!("SPACEBAR_APP_TITLE").unwrap_or("Spacebar"));
+         if self.plugin_window_title.as_deref() != Some(wanted.as_str()) {
+             self.plugin_window_title = Some(wanted.clone());
+             window.set_window_title(&wanted);
 diff --git a/crates/dc-auth/Cargo.toml b/crates/dc-auth/Cargo.toml
 index ce5d46ca..64bbf2bc 100644
 --- a/crates/dc-auth/Cargo.toml
@@ -140,6 +222,22 @@ index ce5d46ca..64bbf2bc 100644
  [dev-dependencies]
  dc-webauthn.workspace = true
  tracing-subscriber.workspace = true
+diff --git a/crates/dc-auth/src/api.rs b/crates/dc-auth/src/api.rs
+index f275c482..28069b3b 100644
+--- a/crates/dc-auth/src/api.rs
++++ b/crates/dc-auth/src/api.rs
+@@ -112,9 +112,9 @@ const LOGIN_PAGE: &str = "/login";
+ /// Where the logged-out desktop client's page lives: a clean profile of the pinned client opens
+ /// `https://discord.com/login` and sends its requests to that host, with that page as `Referer`
+ /// (`design/snapshot/TRAFFIC/login-page-logged-out.json`).
+-pub const LOGGED_OUT_ORIGIN: &str = "https://discord.com";
++pub const LOGGED_OUT_ORIGIN: &str = pin::WEBAPP_ORIGIN;
+ /// The REST root of the logged-out page.
+-pub const LOGGED_OUT_API_BASE: &str = "https://discord.com/api/v9";
++pub const LOGGED_OUT_API_BASE: &str = pin::API_BASE;
+ 
+ /// The state of the logged-out page's initial `/experiments` (and `/apex/experiments` fallback) bootstrap.
+ /// Once settled (`Done`), it does not run again on this client, so a failed `/experiments` cannot succeed later
 diff --git a/crates/dc-auth/src/credentials.rs b/crates/dc-auth/src/credentials.rs
 index 5a5f2fd7..b5a84580 100644
 --- a/crates/dc-auth/src/credentials.rs
