@@ -1,7 +1,10 @@
-# desktop/ — the Windows client
+# desktop/ — the desktop client
 
-The desktop target is gravecord built from source with this fork's patch applied. The patch
-(`patches/gravecord-fork.patch`) carries the desktop-side changes:
+The desktop target is gravecord built from source with this fork's patch applied. Built and
+verified on **Windows** here; upstream also builds on **Linux** (experimental, X11 verified
+upstream, Wayland/Vulkan untested), and the patch below is target-agnostic. Only macOS is
+unsupported upstream. The patch (`patches/gravecord-fork.patch`) carries the desktop-side
+changes:
 
 - **Endpoints from the build script** (`crates/dc-proto/build.rs` + `pin.rs`): REST,
   gateway, CDN/media host and the app title come from the `SPACEBAR_*` variables, defaulting

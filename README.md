@@ -1,8 +1,12 @@
 # gravecord-app
 
 A **Spacebar-targeted fork of [gravecord](https://github.com/LoreanXavier/gravecord)**, the
-native Windows Discord client written in Rust on GPUI — plus the wasm web client for the
+native desktop Discord client written in Rust on GPUI — plus the wasm web client for the
 same Spacebar-compatible server.
+
+Upstream builds on **Windows and Linux** (Linux experimental; macOS unsupported). This fork
+is built and verified on Windows here, and its changes are target-agnostic apart from the
+wasm-specific ones.
 
 > **Status: early.** The desktop client runs against the public Spacebar instance and the
 > web client builds and renders; see each folder's README for the verified state.
