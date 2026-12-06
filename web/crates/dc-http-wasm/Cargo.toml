@@ -15,6 +15,26 @@ publish = false
 # re-exports the real crate, and on wasm it provides its own. The real `dc-http` therefore never
 # enters the browser's dependency graph — and with it wreq, BoringSSL and tokio's net stack.
 [dependencies]
+dc-proto.workspace = true
+serde_json.workspace = true
+http = "1"
+base64.workspace = true
+percent-encoding = "2"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 native = { path = "../dc-http", package = "dc-http" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# The browser's crypto is the entropy source: getrandom 0.3 refuses wasm32-unknown-unknown
+# without its wasm_js feature, and adding it here unifies the feature graph-wide.
+getrandom = { version = "0.3", features = ["wasm_js"] }
+# `uuid` needs a randomness source on this target: the browser's own, through `js`.
+uuid = { version = "1", features = ["js"] }
+# Running a future that is not `Send`: the page is single-threaded, so a future that awaits the
+# browser (every `fetch`, `text`, `json`) cannot cross threads, and `tokio::spawn` demands it.
+# This is the browser's answer to that — the same thing a JS `then` is.
+wasm-bindgen-futures = "0.4"
+# The fetch itself; the same transport dc-webhttp uses to reach the instance.
+gloo-net = { version = "0.6", features = ["http", "json"] }
+# The plain client's shape (the sibling reqwest facade, fetch-backed).
+reqwest-web = { path = "../reqwest-web", package = "reqwest-web" }

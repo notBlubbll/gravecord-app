@@ -1,4 +1,4 @@
-[package]
+﻿[package]
 name = "reqwest-web"
 version = "0.0.0"
 edition.workspace = true
@@ -8,8 +8,9 @@ publish = false
 # A wasm-only stand-in for the parts of `reqwest` the client's own code names. Cargo requires one
 # canonical source path per dependency name across build targets, so `app` depends on *this* crate
 # by path everywhere and the swap happens here: on the desktop it re-exports the real `reqwest`,
-# and on wasm it provides the types the request layer spells — overwhelmingly `reqwest::Method` in
-# request signatures — from the `http`/`url` crates `reqwest` itself re-exports.
+# and on wasm it provides the types the request layer spells â€” overwhelmingly `reqwest::Method` in
+# request signatures â€” from the `http`/`url` crates `reqwest` itself re-exports, plus a fetch-backed
+# `Client` in the same builder shape the third-party "plain" fetches use.
 #
 # On the desktop nothing about the shipping client changes: the re-export is the same crate.
 [dependencies]
@@ -22,3 +23,13 @@ native = { version = "0.12", default-features = false, package = "reqwest", feat
 # build is the very type the desktop builds spell.
 http = "1"
 url = "2"
+serde.workspace = true
+serde_json.workspace = true
+# The page's own request machinery: Headers, Request, Response.
+web-sys = { version = "0.3.107", features = ["Headers", "Request", "RequestInit", "RequestMode", "Response", "Window"] }
+js-sys = "0.3.107"
+wasm-bindgen = "0.2.130"
+wasm-bindgen-futures = "0.4"
+base64.workspace = true
+# The error type the call sites spelling `reqwest::Error` resolve to.
+gloo-net = { version = "0.6", features = ["http", "json"] }
