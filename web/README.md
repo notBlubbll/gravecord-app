@@ -16,14 +16,20 @@ The endpoints come from the same `SPACEBAR_*` switch as the desktop — see the 
 ## Build
 
 Prerequisites: rustup with the pinned stable toolchain (1.98.1), `wasm32-unknown-unknown`
-target, `wasm-bindgen-cli` 0.2.130, the pinned Zed checkout (`scripts/setup-vendor.ps1`),
-and the gravecord checkout with `patches/gravecord-fork.patch` applied.
+target, **`wasm-bindgen-cli` 0.2.130** (its schema must match the crate exactly — 0.2.129 fails
+with "different bindgen format" on a 0.2.130 build), the pinned Zed checkout
+(`scripts/setup-vendor.ps1`), and the gravecord checkout with
+`patches/gravecord-fork.patch` applied.
 
 ```powershell
 # inside the gravecord checkout, after copying web/app-web and web/crates/dc-webhttp in:
 cargo build -p app-web --target wasm32-unknown-unknown --release
 wasm-bindgen target/wasm32-unknown-unknown/release/app_web.wasm --out-dir web-dist --target web
 ```
+
+`build-web.bat` does the same steps with the asset proxy wired in: it builds with
+`SPACEBAR_ORIGIN=http://127.0.0.1:8081`, so every `/assets/*` fetch resolves to this server
+instead of `discordapp.com`. API, gateway and CDN stay on the pinned instance.
 
 Serve the checkout root and open `index.html`; the page reads its server and token from the
 URL: `?api=…&gateway=…&cdn=…#t=<token>` (the token travels in the fragment, never to the

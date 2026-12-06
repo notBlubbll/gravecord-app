@@ -43,18 +43,25 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def serve_asset(self, host: str, url: str, key: str) -> None:
-        """Their UpstreamAsset: cached bytes, else a policy-checked upstream fetch, else 404."""
+        """Their UpstreamAsset: cached bytes, else a policy-checked upstream fetch, else 404.
+
+        The per-key lock makes a parallel burst of misses cost one upstream fetch: the first
+        waiter fills the cache and the rest read it straight back.
+        """
         data = asset_proxy.read_cached(key)
         if data is None:
             if host not in asset_proxy.ALLOWED_HOSTS:
                 self.send_error(403, "upstream host is not allowed")
                 return
-            fetched = asset_proxy.fetch_upstream(url)
-            if fetched is None:
-                self.send_error(404, "asset not found upstream")
-                return
-            data, _ = fetched
-            asset_proxy.store(key, data)
+            with asset_proxy.lock_for(key):
+                data = asset_proxy.read_cached(key)
+                if data is None:
+                    fetched = asset_proxy.fetch_upstream(url)
+                    if fetched is None:
+                        self.send_error(404, "asset not found upstream")
+                        return
+                    data, _ = fetched
+                    asset_proxy.store(key, data)
         self.send_response(200)
         self.send_header("Content-Type", asset_proxy.sniff(data, key))
         self.send_header("Cache-Control", asset_proxy.CACHE_CONTROL)

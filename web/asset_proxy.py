@@ -26,6 +26,7 @@ Routes (upstream Spacebar's own naming):
 import hashlib
 import mimetypes
 import os
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -41,7 +42,7 @@ CSP = "sandbox; default-src 'none'; img-src 'self' data: blob:; media-src 'self'
 # ExternalRequestPolicy.AllowsCdnUpstream: Discord's own asset hosts, nothing else.
 ALLOWED_HOSTS = frozenset({"discord.com", "cdn.discordapp.com"})
 
-# route prefix -> (upstream host, upstream base). Same shape as their MapGet groups.
+Route prefix → (upstream host, upstream base). Same shape as their MapGet groups.
 ROUTES = {
     "/assets/": ("discord.com", "https://discord.com/assets/"),
     "/content-assets/": ("cdn.discordapp.com", "https://cdn.discordapp.com/assets/content/"),
@@ -78,6 +79,18 @@ def route_of(path: str):
 
 def cached_path(key: str) -> str:
     return os.path.join(CACHE_DIR, key.replace("/", os.sep))
+
+
+# One fetch per asset even when the page asks for the same file in parallel: a UI that opens on a
+# dozen emoji misses must not stampede upstream. The lock is per cache key; the cache read that
+# follows is the fast path for every later request.
+_LOCKS_GUARD = threading.Lock()
+_LOCKS: dict[str, threading.Lock] = {}
+
+
+def lock_for(key: str) -> threading.Lock:
+    with _LOCKS_GUARD:
+        return _LOCKS.setdefault(key, threading.Lock())
 
 
 def sniff(data: bytes, name: str) -> str:
