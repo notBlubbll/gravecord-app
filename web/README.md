@@ -38,14 +38,17 @@ artifacts.
 
 ## Verified (2026-12-06)
 
-- Builds on **stable** 1.98.1; the shell paints in a real browser (WebGL fallback when
+- Builds on **stable** 1.98.1; the shell paints in a real browser (WebGPU fallback when
   WebGPU is unavailable).
-- REST verified against the live Spacebar instance (its own 400 for an invalid token).
-- Gateway transport verified against the live gateway: the session opens the WebSocket,
-  enters `drive()`, and stays connected with no panics and no reconnect storm. IDENTIFY →
-  READY → GUILD_CREATE needs a **valid token** on the instance.
+- REST verified against the live Spacebar instance: signed in, guild list loaded.
+- **Gateway verified end to end**: connect → Hello → IDENTIFY → `READY` → `READY_SUPPLEMENTAL`
+  → live `PRESENCE_UPDATE` dispatches, zero reconnects. Two wasm fixes landed for it: the
+  gateway URL drops `compress=zstd-stream` (the C zstd library does not compile to wasm; the
+  server answers text frames), and `os_versions()` falls back to the Windows 11 shape off
+  Windows — Spacebar's Ajv validation rejects the empty strings the registry-less build
+  produced with a bare close `4002`.
 
-## Two wasm-only bugs fixed along the way
+## Known gaps
 
 1. `tokio::time` has no time driver outside a runtime and its clock falls back to the
    panicking `std::time::Instant` on wasm — the session uses `web_time` plus a per-target

@@ -723,10 +723,14 @@ index f0af0bac..d92eedd4 100644
 +}
 \ No newline at end of file
 diff --git a/crates/dc-gateway/src/lib.rs b/crates/dc-gateway/src/lib.rs
-index 8bc7b1af..adbd7f6a 100644
+index 8bc7b1af..05e966ce 100644
 --- a/crates/dc-gateway/src/lib.rs
 +++ b/crates/dc-gateway/src/lib.rs
-@@ -4,6 +4,9 @@
+@@ -1,9 +1,12 @@
+-//! Gateway connection. Port of `GatewaySocket` in module 868: ETF over zstd-stream, QOS heartbeats, resume, backoff.
++﻿//! Gateway connection. Port of `GatewaySocket` in module 868: ETF over zstd-stream, QOS heartbeats, resume, backoff.
+ //! The reconnect shape follows Serein's `discord-gateway` (MIT/Apache-2.0); the protocol follows the pinned bundle.
+ 
  /// The backoff class of module 158390, shared with the voice connection.
  pub use dc_proto::backoff;
  mod compression;
@@ -827,7 +831,28 @@ index 8bc7b1af..adbd7f6a 100644
      active: bool,
      identified: bool,
      pending_sends: VecDeque<(Op, Value)>,
-@@ -177,12 +227,19 @@ pub fn gateway_url(base: &str) -> String {
+@@ -164,11 +214,18 @@ struct Session {
+ 
+ fn gateway_url_for(base: &str, json: bool) -> String {
+     let encoding = if json { "json" } else { "etf" };
++    // The browser build cannot decompress zstd-stream â€” the C library does not compile to wasm â€”
++    // so it asks for the same protocol uncompressed: the server then answers text frames.
++    #[cfg(target_arch = "wasm32")]
++    let compress = "";
++    #[cfg(not(target_arch = "wasm32"))]
++    let compress = "&compress=zstd-stream";
+     format!(
+-        "{}/?encoding={}&v={}&compress=zstd-stream",
++        "{}/?encoding={}&v={}{}",
+         base.trim_end_matches('/'),
+         encoding,
+-        pin::API_VERSION
++        pin::API_VERSION,
++        compress
+     )
+ }
+ 
+@@ -177,12 +234,19 @@ pub fn gateway_url(base: &str) -> String {
  }
  
  /// Runs on the current tokio runtime until `Shutdown` or an authentication failure.
@@ -847,7 +872,7 @@ index 8bc7b1af..adbd7f6a 100644
      let (event_tx, event_rx) = mpsc::unbounded_channel();
      let (command_tx, command_rx) = mpsc::unbounded_channel();
      let session = Session {
-@@ -202,18 +259,84 @@ pub fn spawn(
+@@ -202,18 +266,84 @@ pub fn spawn(
          voice: None,
          socket_json: false,
      };
@@ -933,7 +958,7 @@ index 8bc7b1af..adbd7f6a 100644
              let next = match tokio::time::timeout(CONNECT_TIMEOUT, self.connect()).await {
                  Ok(Ok(socket)) => self.drive(socket, attempt + HELLO_TIMEOUT).await,
                  Ok(Err(error)) => {
-@@ -230,6 +353,29 @@ impl Session {
+@@ -230,6 +360,29 @@ impl Session {
                      Next::Reconnect
                  }
              };
@@ -963,7 +988,7 @@ index 8bc7b1af..adbd7f6a 100644
              match next {
                  Next::Stop => return,
                  Next::ReconnectNow => {}
-@@ -263,36 +409,55 @@ impl Session {
+@@ -263,36 +416,55 @@ impl Session {
      /// The backoff wait between connections. Commands still arrive: sends queue for the next session, and a system
      /// event that resets the backoff ends the wait (`resetBackoff` while `willReconnect()`: `_connect()` at once).
      async fn wait(&mut self, delay: Duration) -> Next {
@@ -1045,12 +1070,12 @@ index 8bc7b1af..adbd7f6a 100644
          let json = JSON_ENCODING.load(Ordering::Relaxed);
          self.socket_json = json;
          let url = gateway_url_for(base, json);
-@@ -311,6 +476,32 @@ impl Session {
+@@ -311,6 +483,32 @@ impl Session {
          .await
      }
  
 +    /// The browser build: hand the URL to the page's own `WebSocket`. There is no Chromium TLS
-+    /// profile and no Origin/user-agent override here ΓÇö page script may set neither, and the
++    /// profile and no Origin/user-agent override here Î“Ã‡Ã¶ page script may set neither, and the
 +    /// browser performs the handshake itself; a fork's `gateway_url` (Spacebar) accepts the
 +    /// page's origin.
 +    #[cfg(target_arch = "wasm32")]
@@ -1078,7 +1103,7 @@ index 8bc7b1af..adbd7f6a 100644
      async fn send(
          &self,
          socket: &mut Socket,
-@@ -360,7 +551,7 @@ impl Session {
+@@ -360,7 +558,7 @@ impl Session {
          } else {
              self.identify(socket).await?;
          }
@@ -1087,7 +1112,7 @@ index 8bc7b1af..adbd7f6a 100644
          Ok(())
      }
  
-@@ -403,7 +594,9 @@ impl Session {
+@@ -403,7 +601,9 @@ impl Session {
          }
      }
  
@@ -1098,7 +1123,7 @@ index 8bc7b1af..adbd7f6a 100644
          self.identified = false;
          self.established = false;
          self.immediate = false;
-@@ -414,16 +607,20 @@ impl Session {
+@@ -414,16 +614,20 @@ impl Session {
                  return Next::Reconnect;
              }
          };
@@ -1123,7 +1148,7 @@ index 8bc7b1af..adbd7f6a 100644
          tokio::pin!(expedited);
          let mut expediting = false;
  
-@@ -446,7 +643,7 @@ impl Session {
+@@ -446,7 +650,7 @@ impl Session {
                      if !acked {
                          // `_doHeartbeatInterval`: a pending expedited heartbeat has its own deadline.
                          if expediting {
@@ -1132,7 +1157,7 @@ index 8bc7b1af..adbd7f6a 100644
                              continue;
                          }
                          warn!("gateway heartbeat was not acknowledged");
-@@ -457,7 +654,7 @@ impl Session {
+@@ -457,7 +661,7 @@ impl Session {
                      if self.heartbeat(&mut socket).await.is_err() {
                          return Next::Reconnect;
                      }
@@ -1141,7 +1166,7 @@ index 8bc7b1af..adbd7f6a 100644
                  }
                  command = self.commands.recv() => match command {
                      None | Some(Command::Shutdown) => {
-@@ -476,7 +673,7 @@ impl Session {
+@@ -476,7 +680,7 @@ impl Session {
                              if self.heartbeat(&mut socket).await.is_err() {
                                  return Next::Reconnect;
                              }
@@ -1150,7 +1175,7 @@ index 8bc7b1af..adbd7f6a 100644
                              expediting = true;
                          }
                          Some(Expedite { reset: false, .. }) => {}
-@@ -504,13 +701,27 @@ impl Session {
+@@ -504,13 +708,27 @@ impl Session {
                      }
                  },
                  frame = socket.next() => {
@@ -1180,7 +1205,7 @@ index 8bc7b1af..adbd7f6a 100644
                                  if self.socket_json {
                                      serde_json::from_slice::<Value>(&raw).map_err(|e| e.to_string())
                                  } else {
-@@ -550,15 +761,20 @@ impl Session {
+@@ -550,15 +768,20 @@ impl Session {
                          }
                          None => return self.on_close(1006, "stream ended".to_owned()),
                      };
@@ -1208,7 +1233,7 @@ index 8bc7b1af..adbd7f6a 100644
                      let op = payload["op"].as_u64().and_then(Op::from_u64);
                      match op {
                          Some(Op::Hello) => {
-@@ -566,7 +782,7 @@ impl Session {
+@@ -566,7 +789,7 @@ impl Session {
                              let millis = payload["d"]["heartbeat_interval"].as_u64().unwrap_or(41_250);
                              heartbeat_interval = Duration::from_millis(millis);
                              let first = rand::rng().random_range(0..millis.max(1));
@@ -1217,7 +1242,7 @@ index 8bc7b1af..adbd7f6a 100644
                              acked = true;
                              debug!("gateway hello, heartbeat every {millis} ms");
                              self.emit(Event::Connected);
-@@ -583,13 +799,13 @@ impl Session {
+@@ -583,13 +806,13 @@ impl Session {
                              if std::mem::take(&mut expediting) {
                                  debug!("gateway expedited heartbeat succeeded");
                              }
@@ -1233,7 +1258,7 @@ index 8bc7b1af..adbd7f6a 100644
                          }
                          Some(Op::Reconnect) => {
                              let _ = close(&mut socket, CLOSE_RECONNECT).await;
-@@ -618,7 +834,16 @@ impl Session {
+@@ -618,7 +841,16 @@ impl Session {
                              }
                              let name = payload["t"].as_str().unwrap_or_default().to_owned();
                              let data = payload.get("d").cloned().unwrap_or(Value::Null);
@@ -1251,7 +1276,7 @@ index 8bc7b1af..adbd7f6a 100644
                              if decode_ms >= 5 {
                                  debug!(
                                      "gateway {name} decoded in {decode_ms} ms from {frame_bytes} compressed bytes",
-@@ -707,6 +932,7 @@ mod tests {
+@@ -707,6 +939,7 @@ mod tests {
                  token: Token::new("t"),
                  identity: Identity::new(),
                  state: IdentifyState::default(),
@@ -1259,7 +1284,7 @@ index 8bc7b1af..adbd7f6a 100644
              },
              events,
              commands,
-@@ -761,6 +987,7 @@ mod tests {
+@@ -761,6 +994,7 @@ mod tests {
                  token: Token::new("t"),
                  identity: Identity::new(),
                  state: IdentifyState::default(),
@@ -1486,6 +1511,27 @@ index e5f3449c..3d1bd4a7 100644
  /// Loads the compiled-in en-US catalog now (it is otherwise read on the first lookup by key).
  pub fn preload() {
      en_us();
+diff --git a/crates/dc-proto/src/identity.rs b/crates/dc-proto/src/identity.rs
+index e5e7be72..f6a43c05 100644
+--- a/crates/dc-proto/src/identity.rs
++++ b/crates/dc-proto/src/identity.rs
+@@ -97,7 +97,15 @@ fn os_versions() -> (String, String, String) {
+ 
+ #[cfg(not(windows))]
+ fn os_versions() -> (String, String, String) {
+-    (String::new(), String::new(), String::new())
++    // A browser build has no Windows registry to read, and Spacebar's IDENTIFY validation
++    // rejects empty strings with a bare close 4002 (measured: the exact desktop payload with
++    // three empty fields is dropped; filled or removed, it reaches READY). So the fallback is
++    // the Windows 11 shape the official client sends.
++    (
++        "10.0.22631".to_owned(),
++        "22631".to_owned(),
++        "22631".to_owned(),
++    )
+ }
+ 
+ /// The bits libdiscore's `generateLaunchSignature` never sets in the official client: 200 signatures it made in a
 diff --git a/crates/dc-proto/src/pin.rs b/crates/dc-proto/src/pin.rs
 index 4f7713a5..e4e5f61b 100644
 --- a/crates/dc-proto/src/pin.rs
