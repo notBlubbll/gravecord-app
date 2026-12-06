@@ -15,6 +15,89 @@ index c87c005a..4bb24442 100644
  btls-sys = { git = "https://github.com/0x676e67/btls", rev = "129887582a538b8f4dcf371d15c953335312ca37" }
  tokio-btls = { git = "https://github.com/0x676e67/btls", rev = "129887582a538b8f4dcf371d15c953335312ca37" }
 +
+diff --git a/app/Cargo.toml b/app/Cargo.toml
+index d418da36..7c3d86d2 100644
+--- a/app/Cargo.toml
++++ b/app/Cargo.toml
+@@ -23,24 +23,17 @@ percent-encoding = "2"
+ dc-clips.workspace = true
+ dc-callsim = { path = "../crates/dc-callsim", optional = true }
+ dc-gateway.workspace = true
+-dc-hotkey.workspace = true
+ dc-intl.workspace = true
+ dc-auth.workspace = true
+-dc-http.workspace = true
++dc-http = { path = "../crates/dc-http-wasm", package = "dc-http-web" }
+ dc-markdown.workspace = true
+-dc-overlay.workspace = true
+-dc-media.workspace = true
+ dc-release = { path = "../crates/dc-release" }
+ ed25519-dalek = "2.2"
+ dc-proto.workspace = true
+-dc-rpc.workspace = true
+-dc-detect.workspace = true
+ dc-state.workspace = true
+ dc-tokens.workspace = true
+-dc-voice.workspace = true
+ # BetterAudioPlayer's analyser (plugins/better_audio_player.rs); already in the tree through dc-voice.
+ realfft.workspace = true
+-dc-webhost.workspace = true
+ dc-webauthn.workspace = true
+ gpui = { path = "../vendor/zed/crates/gpui", default-features = false, features = ["windows-manifest"] }
+ gpui_platform = { path = "../vendor/zed/crates/gpui_platform" }
+@@ -56,7 +49,6 @@ sha2 = "0.10"
+ rasterlottie = { version = "=0.2.2", default-features = false }
+ # The ClearURLs plugin runs the ClearURLs project's rules (plugins/clear_urls.rs); both crates are already in the tree.
+ regex = "1"
+-openh264.workspace = true
+ reqwest.workspace = true
+ serde.workspace = true
+ serde_json.workspace = true
+@@ -69,7 +61,6 @@ tracing-subscriber.workspace = true
+ # gpui and its platform crates log through `log`: their warnings and errors are passed into the log file
+ # (logging.rs::PlatformLog). Already in the lock through gpui.
+ log = "0.4"
+-tts = "0.26"
+ url.workspace = true
+ # Styled display names (Nitro name effects) are drawn from glyph outlines: ttf-parser (MIT OR Apache-2.0, already pulled in by
+ # gpui) reads the outlines, tiny-skia (BSD-3-Clause, already pulled in by rasterlottie) fills and strokes them.
+@@ -81,9 +72,35 @@ flate2 = "1"
+ # MoreCommands' /transform normal forms (already in the lock through other crates).
+ unicode-normalization = "0.1"
+ unicode-bidi = "0.3"
+-wuff = "0.2"
+ zstd.workspace = true
+ 
++# The OS-bound feature crates: capture, encode, global input, presence IPC, tray-side detection and
++# the embedded web views. A browser has no equivalents for any of them, so they stay out of the
++# wasm graph entirely — which also keeps `tokio/net` (and therefore mio) off that build. Their
++# call sites in `app/src` get `#[cfg(not(target_arch = "wasm32"))]` gates in turn.
++[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
++dc-hotkey.workspace = true
++dc-media.workspace = true
++dc-overlay.workspace = true
++dc-rpc.workspace = true
++dc-detect.workspace = true
++dc-voice.workspace = true
++dc-webhost.workspace = true
++openh264.workspace = true
++tts = "0.26"
++wuff = "0.2"
++
++[target.'cfg(target_arch = "wasm32")'.dependencies]
++# getrandom 0.2 refuses wasm32-unknown-unknown unless the "js" feature is on (its src/lib.rs
++# compile_error!); enabling it here unifies the feature for every crate in the graph that asks
++# for 0.2, so the browser's crypto.getRandomValues becomes the source of randomness.
++getrandom = { version = "0.2", features = ["js"] }
++# The browser transport: `fetch` and `WebSocket` behind web-sys, in place of dc-http's pinned
++# Chromium TLS stack (which needs real sockets and BoringSSL). It is a separate package name —
++# Cargo forbids two packages named `dc-http` in one workspace — but app code still spells it
++# `dc_http`, so the desktop sources compile against either unchanged.
++dc-http = { path = "../crates/dc-http-wasm", package = "dc-http-web" }
++
+ [target.'cfg(windows)'.dependencies]
+ raw-window-handle = "0.6"
+ windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications", "Win32_System_WinRT", "Win32_Foundation", "Win32_System_Com", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_StationsAndDesktops", "Win32_System_ProcessStatus", "Win32_System_Memory", "Win32_System_DataExchange", "Win32_System_SystemInformation", "Win32_System_Diagnostics_ToolHelp", "Win32_Security", "Win32_UI_Controls", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Globalization", "Win32_Storage_FileSystem", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Power"] }
 diff --git a/app/build.rs b/app/build.rs
 index ac2dbfd9..4f1405fb 100644
 --- a/app/build.rs
@@ -96,7 +179,7 @@ index c1b47eca..a0340dd5 100644
                              appears_transparent: true,
                              ..Default::default()
 diff --git a/app/src/net.rs b/app/src/net.rs
-index 20912861..004de8d4 100644
+index 20912861..77e6877e 100644
 --- a/app/src/net.rs
 +++ b/app/src/net.rs
 @@ -1043,8 +1043,9 @@ pub(crate) fn is_immutable_cdn_url(url: &str) -> bool {
@@ -110,7 +193,32 @@ index 20912861..004de8d4 100644
      {
          return false;
      }
-@@ -2735,6 +2736,7 @@ pub async fn run(token: Token, updates: mpsc::UnboundedSender<Update>, requests:
+@@ -1779,6 +1780,24 @@ const SHEET_COLUMNS: u32 = 42;
+ const DIVERSITY_COLUMNS: u32 = 10;
+ const SHEET_CELL: u32 = 40;
+ 
++/// Where a sheet is fetched from. Discord's CDN on the desktop; in a browser build, the same file
++/// through the dev server's `/content-assets` proxy (`asset_proxy.py`), because the page cannot
++/// read Discord's CDN cross-origin. The file name is the part after `/assets/content/`, which is
++/// what both hosts serve, so the constants above stay the single source of truth.
++fn sheet_url(discord_url: &str) -> String {
++    #[cfg(target_arch = "wasm32")]
++    {
++        let file = discord_url
++            .rsplit_once("/assets/content/")
++            .map_or(discord_url, |(_, name)| name);
++        format!("{}/content-assets/{file}", dc_proto::pin::WEBAPP_ORIGIN)
++    }
++    #[cfg(not(target_arch = "wasm32"))]
++    {
++        discord_url.to_owned()
++    }
++}
++
+ /// Every cell of a sheet as a PNG under `<prefix>:<index>`, at the sheet's own resolution: the emoji sheet is stored at
+ /// twice the drawn size, 80px cells, which is what a 2x screen draws them from, and the renderer scales them down
+ /// sharply where the screen is 1x.
+@@ -2735,6 +2754,7 @@ pub async fn run(token: Token, updates: mpsc::UnboundedSender<Update>, requests:
      let (commands, mut events) = spawn(Config {
          token,
          identity,
@@ -118,7 +226,7 @@ index 20912861..004de8d4 100644
          state: IdentifyState {
              installation_id,
              ..IdentifyState::default()
-@@ -3987,7 +3989,7 @@ pub async fn run(token: Token, updates: mpsc::UnboundedSender<Update>, requests:
+@@ -3987,7 +4007,7 @@ pub async fn run(token: Token, updates: mpsc::UnboundedSender<Update>, requests:
                      use crate::plugins::zip_preview as zip;
                      let fetch_url = native.as_ref().map_or_else(
                          || url.clone(),
@@ -127,6 +235,40 @@ index 20912861..004de8d4 100644
                      );
                      // Only Discord's hosts are fetched for a preview, whoever asked (`zip::load`).
                      if native.is_none() && zip::load(&url) != zip::Load::Discord {
+@@ -4260,14 +4280,14 @@ pub async fn run(token: Token, updates: mpsc::UnboundedSender<Update>, requests:
+                         .map_or(0, |last| u32::from(last) + 1)
+                 };
+                 let sheets = [
+-                    (EMOJI_SHEET, count(false), SHEET_COLUMNS, "sprite"),
+-                    (DIVERSITY_SHEET, count(true), DIVERSITY_COLUMNS, "dsprite"),
++                    (sheet_url(EMOJI_SHEET), count(false), SHEET_COLUMNS, "sprite"),
++                    (sheet_url(DIVERSITY_SHEET), count(true), DIVERSITY_COLUMNS, "dsprite"),
+                 ];
+                 for (url, count, columns, prefix) in sheets {
+                     let client = client.clone();
+                     let updates = updates.clone();
+                     tokio::spawn(async move {
+-                        match fetch_cached_sheet(&client, url).await {
++                        match fetch_cached_sheet(&client, url.as_str()).await {
+                             Ok(bytes) => {
+                                 let cut = tokio::task::spawn_blocking(move || {
+                                     sheet_cells(&bytes, count, columns, prefix)
+diff --git a/app/src/sounds.rs b/app/src/sounds.rs
+index 4ea4b71c..1a2067cf 100644
+--- a/app/src/sounds.rs
++++ b/app/src/sounds.rs
+@@ -23,8 +23,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
+ use std::sync::{Arc, Mutex, Once, OnceLock};
+ use tracing::{debug, warn};
+ 
+-/// Where the build serves its assets.
+-const ASSET_ROOT: &str = "https://discord.com/assets/";
++/// Where the assets are fetched from: the build's web-asset origin, which for a browser build is
++/// the dev server's same-origin proxy (`asset_proxy.py`) and for the desktop is Discord's own host.
++const ASSET_ROOT: &str = dc_proto::pin::WEBAPP_ASSET_ROOT;
+ /// The volume `useSound` plays event sounds at.
+ pub const EVENT_VOLUME: f32 = 0.4;
+ 
 diff --git a/app/src/ui/cdn.rs b/app/src/ui/cdn.rs
 index f0b5e44e..2cbf4b05 100644
 --- a/app/src/ui/cdn.rs
@@ -1125,6 +1267,172 @@ index 8bc7b1af..adbd7f6a 100644
              },
              events,
              commands,
+diff --git a/crates/dc-http/src/lib.rs b/crates/dc-http/src/lib.rs
+index 7822ace1..93c20b99 100644
+--- a/crates/dc-http/src/lib.rs
++++ b/crates/dc-http/src/lib.rs
+@@ -1770,7 +1770,9 @@ impl Client {
+ 
+     /// [`Client::fetch_public`] with how the answer came: the client, the HTTP version, whether a redirect was
+     /// followed and when the headers arrived.
+-    pub async fn fetch_public_timed(&self, url: &str) -> Result<PublicFetch, Error> {
++pub async fn fetch_public_timed(&self, url: &str) -> Result<PublicFetch, Error> {
++        let media = plain::media_target(url);
++        let url = media.as_deref().unwrap_or(url);
+         if plain::is_discord_url(url) {
+             return self.fetch_public_hedged(url, DEFAULT_CDN_HEDGE).await;
+         }
+@@ -1783,8 +1785,10 @@ impl Client {
+     pub async fn fetch_public_hedged(
+         &self,
+         url: &str,
+-        hedge_after: Duration,
++hedge_after: Duration,
+     ) -> Result<PublicFetch, Error> {
++        let media = plain::media_target(url);
++        let url = media.as_deref().unwrap_or(url);
+         if !plain::is_discord_url(url) {
+             return self.fetch_plain_timed(url).await;
+         }
+@@ -1849,7 +1853,9 @@ impl Client {
+                 .is_some_and(|length| length > limit as u64)
+                 .then_some(LimitedGet::TooLarge)
+         }
+-        let mut bytes = Vec::new();
++let mut bytes = Vec::new();
++        let media = plain::media_target(url);
++        let url = media.as_deref().unwrap_or(url);
+         if plain::is_discord_url(url) {
+             let target = dc_proto::replay::rewrite(url).into_owned();
+             let (slot, generation, response) = self
+@@ -1887,8 +1893,10 @@ impl Client {
+     pub async fn fetch_public_conditional(
+         &self,
+         url: &str,
+-        etag: Option<&str>,
++etag: Option<&str>,
+     ) -> Result<ConditionalGet, Error> {
++        let media = plain::media_target(url);
++        let url = media.as_deref().unwrap_or(url);
+         macro_rules! finish_conditional_response {
+             ($response:expr, $asked:expr) => {{
+                 let response = $response;
+diff --git a/crates/dc-http/src/plain.rs b/crates/dc-http/src/plain.rs
+index bc449c54..fc50fd48 100644
+--- a/crates/dc-http/src/plain.rs
++++ b/crates/dc-http/src/plain.rs
+@@ -33,6 +33,48 @@ pub fn is_discord_host(host: &str) -> bool {
+     })
+ }
+ 
++/// The CDN hosts Discord serves pictures from: the CDN itself, the media proxy and the numbered
++/// external-media proxies. When this build targets a Spacebar instance, pictures addressed on
++/// these are fetched from the instance's CDN instead ([`dc_proto::pin::MEDIA_HOST`]): the app
++/// carries hundreds of hardcoded Discord CDN addresses, and the instance serves the same paths.
++fn is_discord_media_host(host: &str) -> bool {
++    let host = host.trim_end_matches('.').to_ascii_lowercase();
++    host == "cdn.discordapp.com"
++        || host == "media.discordapp.net"
++        || (host.starts_with("images-ext-") && host.ends_with(".discordapp.net"))
++}
++
++/// Path prefixes the instance's CDN does not serve and Discord's does: the game detectables
++/// manifest and the web build's content sheets (the emoji sprites and the diversity pickers).
++const DISCORD_ONLY_CDN_PATHS: &[&str] = &["/detectables/", "/assets/"];
++
++/// Rewrites a picture address on Discord's CDN onto the instance's media host, keeping the path
++/// and query: `None` leaves the URL exactly as it is (a build targeting Discord itself, a
++/// non-media host, or a Discord-only path such as the detectables manifest).
++pub fn media_target(url: &str) -> Option<String> {
++    let instance = dc_proto::pin::MEDIA_HOST;
++    if is_discord_host(instance) {
++        // This build targets Discord: nothing to rewrite.
++        return None;
++    }
++    let mut parsed = reqwest::Url::parse(url).ok()?;
++    if !matches!(parsed.scheme(), "http" | "https") {
++        return None;
++    }
++    let host = parsed.host_str()?;
++    if !is_discord_media_host(host) {
++        return None;
++    }
++    if DISCORD_ONLY_CDN_PATHS
++        .iter()
++        .any(|prefix| parsed.path().starts_with(prefix))
++    {
++        return None;
++    }
++    parsed.set_host(Some(instance)).ok()?;
++    Some(parsed.to_string())
++}
++
+ /// Whether `url` is an http(s) or ws(s) address on a Discord host. Anything that does not parse is not.
+ pub fn is_discord_url(url: &str) -> bool {
+     reqwest::Url::parse(url).is_ok_and(|parsed| {
+@@ -123,6 +165,45 @@ mod tests {
+         }
+     }
+ 
++#[test]
++    fn picture_hosts_are_rewritten_onto_the_instance_cdn() {
++        // MEDIA_HOST is the instance CDN in a Spacebar build.
++        let target = media_target("https://cdn.discordapp.com/avatars/1/abc.webp?size=80");
++        assert_eq!(
++            target.as_deref(),
++            Some("https://cdn.rory.server.spacebar.chat/avatars/1/abc.webp?size=80")
++        );
++        assert_eq!(
++            media_target("https://media.discordapp.net/attachments/1/2/a.png?ex=1").as_deref(),
++            Some("https://cdn.rory.server.spacebar.chat/attachments/1/2/a.png?ex=1")
++        );
++        assert_eq!(
++            media_target("https://images-ext-2.discordapp.net/external/x/https/example.com/a.png").as_deref(),
++            Some("https://cdn.rory.server.spacebar.chat/external/x/https/example.com/a.png")
++        );
++        // Trailing dot and upper case hosts are normalized by the parse.
++        assert_eq!(
++            media_target("https://CDN.DiscordApp.com./emojis/42.webp?size=48").as_deref(),
++            Some("https://cdn.rory.server.spacebar.chat/emojis/42.webp?size=48")
++        );
++    }
++
++    #[test]
++    fn discord_only_paths_and_hosts_are_left_alone() {
++        // The web build's content sheets and the games manifest: only Discord has them.
++        assert!(media_target("https://cdn.discordapp.com/assets/content/spritesheet.spmd").is_none());
++        assert!(media_target("https://cdn.discordapp.com/detectables/games-v1.json").is_none());
++        // The API, the gateway and the web build's host are not pictures.
++        assert!(media_target("https://discord.com/api/v9/users/@me").is_none());
++        assert!(media_target("https://discord.com/assets/font.woff2").is_none());
++        assert!(media_target("wss://gateway.discord.gg/?encoding=etf").is_none());
++        // Already on the instance.
++        assert!(media_target("https://cdn.rory.server.spacebar.chat/avatars/1/a.webp").is_none());
++        // Another CDN, not Discord's.
++        assert!(media_target("https://i.scdn.co/image/ab").is_none());
++        assert!(media_target("not a url").is_none());
++    }
++
+     #[test]
+     fn the_plain_user_agent_is_the_pinned_one_without_discord_or_electron() {
+         let agent = user_agent();
+diff --git a/crates/dc-http/tests/non_discord_clients.rs b/crates/dc-http/tests/non_discord_clients.rs
+index 02c28815..7cfb6119 100644
+--- a/crates/dc-http/tests/non_discord_clients.rs
++++ b/crates/dc-http/tests/non_discord_clients.rs
+@@ -147,6 +147,12 @@ const IDENTITY_ALLOWED: &[(&str, &str)] = &[
+         "app/src/ui/plugin_hooks/more_commands.rs",
+         "reads the browser name out of it as message text; sends no request with it",
+     ),
++    // Fork: the wasm transport speaks to pin::API_BASE (the instance the page resolved) as the
++    // official client does, since the browser sends none of its own headers.
++    (
++        "crates/dc-webhttp/src/lib.rs",
++        "the web transport: the pinned user agent and header set on requests to the API base",
++    ),
+ ];
+ 
+ #[test]
 diff --git a/crates/dc-intl/Cargo.toml b/crates/dc-intl/Cargo.toml
 index 190a5361..03f17ca4 100644
 --- a/crates/dc-intl/Cargo.toml

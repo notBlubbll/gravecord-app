@@ -134,10 +134,18 @@ pub fn run() {
         let api = server.api.clone();
         wasm_bindgen_futures::spawn_local(async move {
             let mut cx = async_cx;
-            let mut client = dc_webhttp::Client::new(api);
-            if let Some(token) = server::token() {
-                client = client.with_token(dc_proto::secrets::Token::new(token));
-            }
+            // Without a token there is no identity to ask for: saying so beats spending a
+            // request on `/users/@me`, which the instance answers with a bare 400.
+            let Some(token) = server::token() else {
+                cx.update_entity(&shell, |this, cx| {
+                    this.session.status =
+                        "not signed in: paste your account token below".to_owned();
+                    cx.notify();
+                });
+                return;
+            };
+            let mut client = dc_webhttp::Client::new(api)
+                .with_token(dc_proto::secrets::Token::new(token.clone()));
             let (status, guilds) = match client.get("/users/@me").await {
                 Ok(me) => {
                     let name = me["username"].as_str().unwrap_or("unknown").to_owned();

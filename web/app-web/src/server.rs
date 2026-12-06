@@ -120,14 +120,38 @@ pub fn selected_server() -> Server {
     Server::from_storage().unwrap_or_else(Server::spacebar)
 }
 
-/// The token from the URL fragment (`#t=…`): fragments are never sent to the
-/// server, so a pasted link does not leak the token into an access log.
+/// The key the page stores a signed-in token under, written by the sign-in box in
+/// `index.html` (and readable from the console). Kept out of the URL, which browsers
+/// share, cache and append to history.
+const TOKEN_KEY: &str = "gravecord.token";
+
+/// The token to sign in with: the URL fragment (`#t=…`) wins, so a pasted link carries
+/// its own credentials without storing them; failing that, the token the page was given
+/// through the sign-in box and kept in `localStorage`.
 pub fn token() -> Option<String> {
+    from_fragment().or_else(saved_token)
+}
+
+/// The token from the URL fragment: fragments are never sent to the server, so a
+/// pasted link does not leak the token into an access log.
+fn from_fragment() -> Option<String> {
     let window = web_sys::window()?;
     let hash = window.location().hash().ok()?;
     let stripped = hash.strip_prefix('#')?;
     let search = web_sys::UrlSearchParams::new_with_str(&stripped).ok()?;
     search.get("t")
+}
+
+/// The token the sign-in box stored, if there is one.
+fn saved_token() -> Option<String> {
+    let storage = web_sys::window()?.local_storage().ok()??;
+    let token = storage.get_item(TOKEN_KEY).ok()??;
+    (!token.is_empty()).then_some(token)
+}
+
+/// Whether a stored token exists, for the sign-in box to offer signing out.
+pub fn has_saved_token() -> bool {
+    saved_token().is_some()
 }
 
 /// `https://host:port/path` → `host:port`.

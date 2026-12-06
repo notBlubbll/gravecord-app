@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Spacebar</title>
+    <style>
+      html, body, canvas { margin: 0; padding: 0; width: 100%; height: 100%; display: block; }
+      /* The sign-in box lives beside the canvas rather than inside GPUI: the browser gives
+         us focus, the soft keyboard on mobile, paste and password masking for free. */
+      #signin {
+        position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+        display: flex; gap: 8px; align-items: center; z-index: 10;
+        background: #11111b; border: 1px solid #313244; border-radius: 8px;
+        padding: 10px 12px; color: #cdd6f4;
+        font: 13px "IBM Plex Sans", system-ui, sans-serif;
+      }
+      #signin[hidden] { display: none; }
+      #signin input {
+        width: 320px; max-width: 60vw; background: #1e1e2e; color: #cdd6f4;
+        border: 1px solid #45475a; border-radius: 6px; padding: 6px 8px; outline: none;
+      }
+      #signin button {
+        background: #5865f2; color: #fff; border: 0; border-radius: 6px;
+        padding: 6px 12px; cursor: pointer; font: inherit;
+      }
+      #signin button.ghost { background: transparent; color: #a6adc8; border: 1px solid #45475a; }
+      #signin button.ghost[hidden] { display: none; }
+      #signin .hint { color: #a6adc8; }
+    </style>
+  </head>
+  <body>
+    <div id="signin" hidden>
+      <span class="hint" id="signin-hint">token</span>
+      <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="paste your account token" />
+      <button id="signin-go">sign in</button>
+      <button id="signin-forget" class="ghost" hidden>forget</button>
+    </div>
+    <script type="module">
+      import init, { run } from "./web-dist/app_web.js";
+
+      const KEY = "gravecord.token";
+      const bar = document.getElementById("signin");
+      const hint = document.getElementById("signin-hint");
+      const input = document.getElementById("token");
+      const go = document.getElementById("signin-go");
+      const forget = document.getElementById("signin-forget");
+
+      // A token in the fragment (#t=…) signs this page in without storing anything, so a
+      // shared link does not persist credentials in the browser profile.
+      const fromLink = new URLSearchParams(location.hash.slice(1)).get("t");
+      const stored = localStorage.getItem(KEY);
+
+      function paintSignInBox() {
+        bar.hidden = false;
+        if (fromLink) {
+          hint.textContent = "token from link";
+          input.value = "";
+          input.placeholder = "using the token in this link";
+          input.disabled = true;
+          go.hidden = true;
+          return;
+        }
+        if (stored) {
+          hint.textContent = "signed in";
+          input.placeholder = "paste another token to switch account";
+          forget.hidden = false;
+        } else {
+          hint.textContent = "token";
+          input.placeholder = "paste your account token";
+          input.focus();
+        }
+      }
+
+      go.addEventListener("click", () => {
+        const value = input.value.trim();
+        if (!value) return;
+        localStorage.setItem(KEY, value);
+        location.reload();
+      });
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") go.click();
+      });
+      forget.addEventListener("click", () => {
+        localStorage.removeItem(KEY);
+        location.reload();
+      });
+
+      paintSignInBox();
+
+      async function start() {
+        await init();
+        run();
+      }
+      start();
+    </script>
+  </body>
+</html>

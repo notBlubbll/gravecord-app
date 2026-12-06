@@ -46,10 +46,33 @@ artifacts.
 2. `setTimeout`'s delay is signed 32-bit: the session's "never" arm (`u64::MAX / 4` s)
    wrapped negative and fired instantly, reconnect-storming — clamped to `i32::MAX`.
 
+## Assets: the dev-server proxy
+
+The browser will not read Discord's asset hosts cross-origin (`discord.com/assets` answers
+`Access-Control-Allow-Origin: https://discord.com`, and the page runs under COEP `require-corp`),
+so `serve-web.py` proxies them instead — `asset_proxy.py` mirrors `spacebar-cs`'s
+`CdnAssetRoutes.cs`: storage first, an allow-list in place of `ExternalRequestPolicy`, upstream
+contacted directly (no redirects, no compression, 5s connect / 15s overall, bounded to 10 MiB),
+a failed cache write not fatal, and `Cache-Control: public, max-age=21600, s-maxage=21600,
+immutable` with `nosniff` and a sandbox CSP.
+
+| Route | Upstream |
+|---|---|
+| `/assets/<file>` | `https://discord.com/assets/<file>` |
+| `/content-assets/<file>` | `https://cdn.discordapp.com/assets/content/<file>` |
+
+Build the web client against it with `SPACEBAR_ORIGIN=http://127.0.0.1:8081`, and every
+`/assets/*` fetch (fonts, icons, spinners, intl catalogs, notification sounds) plus the emoji
+sprite sheets become same-origin. Verified: the emoji sheet (1.25 MB) and the diversity sheet
+(263 KB) fetch and cache on the first hit, and repeat hits answer from disk in ~20 ms.
+
 ## Known gaps
 
 - Live IDENTIFY → READY untested for want of a valid token.
-- No token-login UI (token from the URL fragment).
+- ~~No token-login UI~~ — the page now has a sign-in box: paste the token, it is kept in
+  `localStorage` under `gravecord.token`, and `#t=<token>` still signs in without storing it.
+  Without either, the shell says "not signed in" instead of spending a request on an
+  anonymous `/users/@me`.
 - Guilds render as plain lines; `dc-state` is not wired.
 - Diagnostic `[gw]` console logs are still compiled in.
 - Voice: out of scope for milestone 1.

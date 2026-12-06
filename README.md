@@ -31,7 +31,7 @@ endpoint constants at build time:
 | `SPACEBAR_GATEWAY` | `wss://gateway.rory.server.spacebar.chat:443` |
 | `SPACEBAR_CDN` | `cdn.rory.server.spacebar.chat` |
 | `SPACEBAR_MEDIA_HOST` | defaults to `SPACEBAR_CDN` (Spacebar serves media on its CDN) |
-| `SPACEBAR_ORIGIN` | `https://discord.com` — the **web-asset** host (fonts, icons), not the API |
+| `SPACEBAR_ORIGIN` | `https://discordapp.com` - the **web-asset** host (fonts, icons, sounds), not the API. A loopback `http://` origin is allowed: the web build points it at `serve-web.py`, which proxies the assets same-origin (see `web/README.md`) |
 | `SPACEBAR_APP_TITLE` | `Spacebar` (window title + Windows resource metadata) |
 
 A wrong value fails the build; no source edits, no drift. REST, gateway WebSocket, CDN
