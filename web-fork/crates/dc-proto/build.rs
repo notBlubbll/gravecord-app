@@ -39,6 +39,9 @@ fn main() {
     let api = read("SPACEBAR_API_BASE", DEFAULT_API);
     let gateway = read("SPACEBAR_GATEWAY", DEFAULT_GATEWAY);
     let cdn = read("SPACEBAR_CDN", DEFAULT_CDN);
+    // A Spacebar instance serves resized media from its CDN; Discord splits it
+    // onto media.discordapp.net. Override with SPACEBAR_MEDIA_HOST if needed.
+    let media = read("SPACEBAR_MEDIA_HOST", &cdn);
     let origin = read("SPACEBAR_ORIGIN", DEFAULT_ORIGIN);
 
     assert!(
@@ -63,7 +66,12 @@ fn main() {
          pub const WEBAPP_ORIGIN: &str = {origin:?};\n\
          pub const API_BASE: &str = {api:?};\n\
          pub const CDN_HOST: &str = {cdn:?};\n\
-         pub const GATEWAY_ENDPOINT: &str = {gateway:?};\n"
+         pub const CDN_BASE: &str = {cdn_base:?};\n\
+         pub const MEDIA_HOST: &str = {media:?};\n\
+         pub const MEDIA_BASE: &str = {media_base:?};\n\
+         pub const GATEWAY_ENDPOINT: &str = {gateway:?};\n",
+        cdn_base = format!("https://{cdn}"),
+        media_base = format!("https://{media}/"),
     );
 
     let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR is set by cargo"))
@@ -74,6 +82,7 @@ fn main() {
         "SPACEBAR_API_BASE",
         "SPACEBAR_GATEWAY",
         "SPACEBAR_CDN",
+        "SPACEBAR_MEDIA_HOST",
         "SPACEBAR_ORIGIN",
     ] {
         println!("cargo:rerun-if-env-changed={name}");

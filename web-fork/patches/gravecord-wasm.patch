@@ -96,19 +96,21 @@ index c1b47eca..a0340dd5 100644
                              appears_transparent: true,
                              ..Default::default()
 diff --git a/app/src/net.rs b/app/src/net.rs
-index 20912861..4c04ab0e 100644
+index 20912861..004de8d4 100644
 --- a/app/src/net.rs
 +++ b/app/src/net.rs
-@@ -1043,7 +1043,7 @@ pub(crate) fn is_immutable_cdn_url(url: &str) -> bool {
+@@ -1043,8 +1043,9 @@ pub(crate) fn is_immutable_cdn_url(url: &str) -> bool {
      let Some(host) = parsed.host_str() else {
          return false;
      };
 -    if !host.eq_ignore_ascii_case("cdn.discordapp.com")
 +    if !host.eq_ignore_ascii_case("cdn.discordapp.com") && !host.eq_ignore_ascii_case(dc_proto::pin::CDN_HOST)
          && !host.eq_ignore_ascii_case("media.discordapp.net")
++        && !host.eq_ignore_ascii_case(dc_proto::pin::MEDIA_HOST)
      {
          return false;
-@@ -2735,6 +2735,7 @@ pub async fn run(token: Token, updates: mpsc::UnboundedSender<Update>, requests:
+     }
+@@ -2735,6 +2736,7 @@ pub async fn run(token: Token, updates: mpsc::UnboundedSender<Update>, requests:
      let (commands, mut events) = spawn(Config {
          token,
          identity,
@@ -116,7 +118,7 @@ index 20912861..4c04ab0e 100644
          state: IdentifyState {
              installation_id,
              ..IdentifyState::default()
-@@ -3987,7 +3988,7 @@ pub async fn run(token: Token, updates: mpsc::UnboundedSender<Update>, requests:
+@@ -3987,7 +3989,7 @@ pub async fn run(token: Token, updates: mpsc::UnboundedSender<Update>, requests:
                      use crate::plugins::zip_preview as zip;
                      let fetch_url = native.as_ref().map_or_else(
                          || url.clone(),
@@ -125,6 +127,21 @@ index 20912861..4c04ab0e 100644
                      );
                      // Only Discord's hosts are fetched for a preview, whoever asked (`zip::load`).
                      if native.is_none() && zip::load(&url) != zip::Load::Discord {
+diff --git a/app/src/ui/cdn.rs b/app/src/ui/cdn.rs
+index f0b5e44e..2cbf4b05 100644
+--- a/app/src/ui/cdn.rs
++++ b/app/src/ui/cdn.rs
+@@ -38,8 +38,8 @@ pub(crate) fn side_for(drawn: f32, scale: f32) -> u32 {
+     size_step(drawn * scale.max(0.5), false)
+ }
+ 
+-pub(super) const CDN: &str = "https://cdn.discordapp.com";
+-const MEDIA_PROXY: &str = "https://media.discordapp.net/";
++pub(super) const CDN: &str = dc_proto::pin::CDN_BASE;
++const MEDIA_PROXY: &str = dc_proto::pin::MEDIA_BASE;
+ /// 913659 `p`: Spotify's image CDN.
+ pub(crate) const SPOTIFY_IMAGES: &str = "https://i.scdn.co/image/";
+ /// The largest side an activity card draws its picture at (`live_activity`'s large card).
 diff --git a/app/src/ui/dm_profile.rs b/app/src/ui/dm_profile.rs
 index f179772b..a9473da3 100644
 --- a/app/src/ui/dm_profile.rs
@@ -207,6 +224,19 @@ index b3bd2dd8..7d9d1290 100644
          if self.plugin_window_title.as_deref() != Some(wanted.as_str()) {
              self.plugin_window_title = Some(wanted.clone());
              window.set_window_title(&wanted);
+diff --git a/app/src/ui/settings/voice_camera/background.rs b/app/src/ui/settings/voice_camera/background.rs
+index 2a315cc6..215508b0 100644
+--- a/app/src/ui/settings/voice_camera/background.rs
++++ b/app/src/ui/settings/voice_camera/background.rs
+@@ -93,7 +93,7 @@ const GAP: f32 = 16.;
+ 
+ const CDN: &str = "https://cdn.discordapp.com/assets/content/";
+ /// `window.GLOBAL_ENV.CDN_HOST` of the desktop build.
+-const CDN_HOST: &str = "cdn.discordapp.com";
++const CDN_HOST: &str = dc_proto::pin::CDN_HOST;
+ /// `E.Im` of module 577718: the canvas a still background is drawn into, and the size the engine asks the CDN for.
+ const CANVAS: (u32, u32) = (1280, 720);
+ /// The size the grid's custom tiles ask the CDN for (`size: 720` in `en`).
 diff --git a/crates/dc-auth/Cargo.toml b/crates/dc-auth/Cargo.toml
 index ce5d46ca..64bbf2bc 100644
 --- a/crates/dc-auth/Cargo.toml
