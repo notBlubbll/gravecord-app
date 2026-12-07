@@ -47,19 +47,31 @@ git -C gravecord apply ..\patches\gravecord-fork.patch
 desktop\build-vcvars.bat ..\gravecord
 ```
 
-**Web** (see `web/README.md`):
+**Web** (the real client on wasm; full details in [`web/README.md`](web/README.md)):
 
-```powershell
-pwsh -File scripts/setup-vendor.ps1
-cd web/demo && cargo build --target wasm32-unknown-unknown --release
+```bat
+:: in the gravecord checkout, with the fork patch applied and the pinned vendor tree set up
+git -C gravecord apply ..\patches\gravecord-fork.patch
+gravecord\build-real-web.bat
+:: then, from the gravecord checkout:
+::   python serve-web.py
+::   open http://127.0.0.1:8081/index-app.html
 ```
 
-## Verified (2026-12-06)
+The page signs in with a token (`#t=<token>`) or the built-in email/password/token card;
+tokens are kept in `localStorage`. Requirements, settings and failure modes are listed in
+[`web/README.md`](web/README.md) — in particular the `wasm-bindgen-cli` **0.2.130** pin and the
+16 MiB wasm stack the real UI needs.
 
-- Desktop release binary: Spacebar endpoints compiled in, title **Spacebar**, starts clean,
-  login POST goes to the Spacebar instance (no Discord API string remains).
-- Web wasm: builds on stable Rust 1.98.1, shell renders in a real browser, REST + gateway
-  transport verified against the live instance (IDENTIFY → READY needs a valid token).
+## Verified (2026-12-07)
+
+- Desktop release binary: Spacebar endpoints compiled in, title **Spacebar**, the real client
+  logs in and renders on the Spacebar instance.
+- Web: the **real client** (not the demo shell) runs in Chromium against the instance —
+  gateway READY, guilds/channels, message history and sending, DMs, avatars and icons, real
+  `gg sans` fonts, copy/paste, and account tokens persisted in `localStorage`.
+- Web gaps: voice/WebRTC, screen share/camera, tray/hotkeys and native notifications are not
+  in the browser build yet (see `web/README.md`).
 
 ## Licensing
 

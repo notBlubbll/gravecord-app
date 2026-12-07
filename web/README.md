@@ -1,87 +1,155 @@
-# web/ — the wasm client (GPUI on wasm)
+# web/ — gravecord in the browser (GPUI on wasm)
 
-The web target is the part of the fork that compiles to `wasm32-unknown-unknown`:
+This is the **real gravecord client** compiled to `wasm32-unknown-unknown`: the same `app/`
+crate the desktop binary uses (login view, shell, stores, chat UI), with the OS-only pieces
+gated out and replaced by browser equivalents. It is not the GPUI counter demo.
+
+## Layout
 
 | Path | What it is |
 |---|---|
-| `app-web/` | the wasm binary crate: endpoint switch, login flow, gateway session, embedded fonts |
-| `crates/dc-webhttp/` | browser `fetch`/WebSocket transport replacing `dc-http`'s Chromium TLS stack |
-| `crates/dc-proto/build.rs` | the compile-time endpoint generator (shared with the desktop) |
-| `demo/` | the GPUI framework demo (counter) with built `pkg-single` / `pkg-mt` artifacts |
+| `app/` | the client. One module tree for both targets; `run_client()` is the wasm entry, `main.rs` the desktop one. |
+| `app-web/` | the milestone-1 wasm shell (own endpoint picker). Kept for the demo/experiments; the real client does not use it. Also carries the bundled fonts. |
+| `crates/dc-http-wasm/` (package `dc-http-web`) | the browser's `dc_http` facade: `fetch`-backed `Client`, public/limited/conditional GETs, asset + CDN URL rewriting. |
+| `crates/reqwest-web/` | the browser's `reqwest` facade (URL, Method, StatusCode, headers, body). |
+| `crates/dc-webhttp/` | earlier browser transport used by the demo. |
+| `vendor/zed/` | pinned GPUI checkout (patched for wasm); set up by `scripts/setup-vendor.ps1`. |
+| `serve-web.py` + `asset_proxy.py` | dev server: static files, COOP/COEP, and the same-origin asset proxy. |
+| `build-real-web.bat` | builds the real client and runs `wasm-bindgen`. |
+| `index-app.html` | the page that loads it, with the sign-in card. |
 
-The endpoints come from the same `SPACEBAR_*` switch as the desktop — see the root README.
-`app-web/src/server.rs` additionally resolves a per-page override from the URL
-(`?api=…&gateway=…&cdn=…`), saved in `localStorage`, defaulting to the pinned instance.
+## Prerequisites
+
+- Rust **stable 1.98.1** with the `wasm32-unknown-unknown` target
+  (`rustup target add wasm32-unknown-unknown`).
+- **`wasm-bindgen-cli` 0.2.130** — the CLI's schema must match the `wasm-bindgen` crate
+  exactly. `build-real-web.bat` installs that version itself.
+- Python 3 for the dev server.
+- ~20 GB free disk while the wasm graph compiles (the debug artifact is ~190 MB).
+- The fork's source: upstream gravecord with `patches/gravecord-fork.patch` applied, or this
+  fork's checkout. The pinned `vendor/zed` tree is required (GPUI is not from crates.io).
 
 ## Build
 
-Prerequisites: rustup with the pinned stable toolchain (1.98.1), `wasm32-unknown-unknown`
-target, **`wasm-bindgen-cli` 0.2.130** (its schema must match the crate exactly — 0.2.129 fails
-with "different bindgen format" on a 0.2.130 build), the pinned Zed checkout
-(`scripts/setup-vendor.ps1`), and the gravecord checkout with
-`patches/gravecord-fork.patch` applied.
+From the gravecord checkout:
 
-```powershell
-# inside the gravecord checkout, after copying web/app-web and web/crates/dc-webhttp in:
-cargo build -p app-web --target wasm32-unknown-unknown --release
-wasm-bindgen target/wasm32-unknown-unknown/release/app_web.wasm --out-dir web-dist --target web
+```bat
+build-real-web.bat
 ```
 
-`build-web.bat` does the same steps with the asset proxy wired in: it builds with
-`SPACEBAR_ORIGIN=http://127.0.0.1:8081`, so every `/assets/*` fetch resolves to this server
-instead of `discordapp.com`. API, gateway and CDN stay on the pinned instance.
+What the script sets, and why:
 
-Serve the checkout root and open `index.html`; the page reads its server and token from the
-URL: `?api=…&gateway=…&cdn=…#t=<token>` (the token travels in the fragment, never to the
-server). The GPUI demo in `demo/` has its own COOP/COEP server (`demo/serve.py`) and built
-artifacts.
+| Setting | Why |
+|---|---|
+| `SPACEBAR_ORIGIN=http://127.0.0.1:8081` | `crates/dc-proto/build.rs` bakes the web-asset origin as the dev server, so `/assets/*` (icons, fonts, sounds, emoji sheets) is same-origin through the proxy. |
+| `RUSTFLAGS=-C link-arg=-zstack-size=16777216` | The real Root view's render frames exceed wasm-ld's 1 MiB stack; the first draw traps as `memory access out of bounds`. |
+| `RUSTC_WRAPPER=` | sccache's server has been dying on the app crate ("error reading compile response from server"); the wasm build compiles directly. |
+| `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_PROFILE_DEV_INCREMENTAL=false` | Keeps the first artifact small and avoids huge incremental intermediates. |
+| `wasm-bindgen-cli 0.2.130` | Version must match the crate's bindgen schema. |
 
-## Verified (2026-12-06)
+Output:
 
-- Builds on **stable** 1.98.1; the shell paints in a real browser (WebGPU fallback when
-  WebGPU is unavailable).
-- REST verified against the live Spacebar instance: signed in, guild list loaded.
-- **Gateway verified end to end**: connect → Hello → IDENTIFY → `READY` → `READY_SUPPLEMENTAL`
-  → live `PRESENCE_UPDATE` dispatches, zero reconnects. Two wasm fixes landed for it: the
-  gateway URL drops `compress=zstd-stream` (the C zstd library does not compile to wasm; the
-  server answers text frames), and `os_versions()` falls back to the Windows 11 shape off
-  Windows — Spacebar's Ajv validation rejects the empty strings the registry-less build
-  produced with a bare close `4002`.
+```
+target/wasm32-unknown-unknown/debug/gravecord.wasm   (input)
+web-dist-app/gravecord.js                            (wasm-bindgen glue)
+web-dist-app/gravecord_bg.wasm                       (the client)
+```
 
-## Known gaps
+`index-app.html` imports `./web-dist-app/gravecord.js` and calls `run_client()`.
 
-1. `tokio::time` has no time driver outside a runtime and its clock falls back to the
-   panicking `std::time::Instant` on wasm — the session uses `web_time` plus a per-target
-2. `setTimeout`'s delay is signed 32-bit: the session's "never" arm (`u64::MAX / 4` s)
-   wrapped negative and fired instantly, reconnect-storming — clamped to `i32::MAX`.
+## Run
 
-## Assets: the dev-server proxy
+```powershell
+python serve-web.py
+# http://127.0.0.1:8081/index-app.html
+```
 
-The browser will not read Discord's asset hosts cross-origin (`discord.com/assets` answers
-`Access-Control-Allow-Origin: https://discord.com`, and the page runs under COEP `require-corp`),
-so `serve-web.py` proxies them instead — `asset_proxy.py` mirrors `spacebar-cs`'s
-`CdnAssetRoutes.cs`: storage first, an allow-list in place of `ExternalRequestPolicy`, upstream
-contacted directly (no redirects, no compression, 5s connect / 15s overall, bounded to 10 MiB),
-a failed cache write not fatal, and `Cache-Control: public, max-age=21600, s-maxage=21600,
-immutable` with `nosniff` and a sandbox CSP.
+`serve-web.py` adds `Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp` (WebGPU/SharedArrayBuffer), sniffs `.wasm`, and
+routes `/assets/` + `/content-assets/` through `asset_proxy.py`:
 
 | Route | Upstream |
 |---|---|
 | `/assets/<file>` | `https://discord.com/assets/<file>` |
 | `/content-assets/<file>` | `https://cdn.discordapp.com/assets/content/<file>` |
 
-Build the web client against it with `SPACEBAR_ORIGIN=http://127.0.0.1:8081`, and every
-`/assets/*` fetch (fonts, icons, spinners, intl catalogs, notification sounds) plus the emoji
-sprite sheets become same-origin. Verified: the emoji sheet (1.25 MB) and the diversity sheet
-(263 KB) fetch and cache on the first hit, and repeat hits answer from disk in ~20 ms.
+The proxy caches to `%LOCALAPPDATA%\gravecord\asset-proxy`, refuses redirects, bounds the body
+to 10 MiB and only allows Discord's asset hosts.
+
+## Signing in
+
+The page has a sign-in card (hidden when a token is already stored):
+
+- **Email/username + password** → `POST {instance}/api/v9/auth/login`, stores the returned token.
+- **Account token** → stored directly.
+- Either way the token goes to `localStorage["gravecord.token"]` and the page reloads into the
+  client.
+
+`index-app.html#t=<token>` also signs in without storing the token (the fragment is never sent
+to a server). The wasm `Store` (shell.rs) keeps per-account tokens in `localStorage` under the
+desktop's target names (`gravecord/session`, `gravecord/account-<id>`), which is what makes
+Switch Accounts work in the browser.
+
+## What the wasm port had to change (architecture notes)
+
+- **One module tree.** `app/src/lib.rs` holds every module; `main.rs` is a 12-line desktop bin.
+  `run_client()` starts the same `Shell` the desktop does, with a unit network handle.
+- **Facades, not ports.** `dc-http` and `reqwest` are path dependencies on `dc-http-web` /
+  `reqwest-web`; those crates re-export the real crates on native and provide fetch-backed
+  implementations on wasm. Call sites are unchanged.
+- **No runtime, no threads.** tokio is only used for channels; the session future runs on
+  `wasm_bindgen_futures::spawn_local`, and `spawn_blocking` goes through `app/src/blocking.rs`
+  (inline on wasm). `tokio::time` is replaced by `app/src/net_time.rs` (gloo timers) and
+  `std::time::Instant`/`SystemTime` by `crate::clock` (`web_time`), because both panic on
+  wasm32-unknown-unknown.
+- **Gateway.** The browser asks for an uncompressed socket (no `compress=zstd-stream`) and
+  decodes ETF/JSON frames directly; the native zstd inflater is cfg'd out. The voice gateway is
+  not used yet (see gaps).
+- **Fonts.** The official `gg sans`/`gg mono` are decoded from `.woff2` at runtime on desktop
+  with `wuff`, which a page cannot run. The decoded faces are bundled in
+  `app-web/fonts/gg/` and registered by `run_client`.
+- **Icons.** The desktop's `AssetSource` reads `app/assets`; the page has no folder, so
+  `app/build.rs` embeds the tree (1,259 files, ~1.6 MB) and `run_client` installs an
+  `EmbeddedAssets` source.
+- **Images.** URLs built for `cdn.discordapp.com` / `media.discordapp.net` are rewritten to the
+  instance CDN (`pin::MEDIA_HOST`), and Discord web assets to the local proxy, in
+  `dc-http-web::fetch_public*`. The 16 MiB wasm stack is set in `build-real-web.bat`.
+- **Sounds.** `sounds.rs` keeps its API; on wasm the `web_sound` backend decodes with the
+  browser's `decodeAudioData` and plays through WebAudio (gain per sound, `stop` via the source
+  node). Custom plugin sound files and capture-run traces stay desktop-only.
 
 ## Known gaps
 
-- Live IDENTIFY → READY untested for want of a valid token.
-- ~~No token-login UI~~ — the page now has a sign-in box: paste the token, it is kept in
-  `localStorage` under `gravecord.token`, and `#t=<token>` still signs in without storing it.
-  Without either, the shell says "not signed in" instead of spending a request on an
-  anonymous `/users/@me`.
-- Guilds render as plain lines; `dc-state` is not wired.
-- Diagnostic `[gw]` console logs are still compiled in.
-- Voice: out of scope for milestone 1.
+- **Voice/WebRTC:** not implemented in the web build yet. Spacebar's voice is WebRTC-only
+  (Pion/Medooze/mediasoup on the server), so a browser engine is possible: voice gateway
+  identify → `select_protocol` with `protocol: "webrtc"` and an SDP offer → server SDP answer →
+  `RTCPeerConnection` with `setup=passive`. The desktop engine (`dc-voice`) speaks UDP/RTP and
+  does not apply to a page.
+- **Screen share / camera / clips:** native capture and encoders are not in the wasm graph.
+- **Notifications, tray, hotkeys, credential keyring:** not available in a page.
+- Large builds and the 190 MB debug wasm are expected; a release wasm build is not wired yet.
+- The UI persists `storage.json` in memory only (no filesystem); account tokens are the part
+  that persists, via `localStorage`.
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| `it looks like the Rust project ... different bindgen format` | `wasm-bindgen-cli` version ≠ crate. Install 0.2.130. |
+| `rustc-LLVM ERROR: IO failure on output stream: no space on device` | Disk full. Clean `%LOCALAPPDATA%\Mozilla\sccache`, `target/debug`, old wasm artifacts. |
+| `sccache: error ... Failed to read response header` | sccache server died; the script sets `RUSTC_WRAPPER=` already, or run `sccache --stop-server`. |
+| Canvas stays 1×1, console repeats `RefCell already borrowed` | A panic trapped inside the launch draw (left the App borrow set). Look for the first `panicked` line; a wasm-unsafe thread / tokio call is the usual cause. |
+| `Format error decoding Jpeg ... Illegal start bytes:3C21` | An asset URL returned HTML (404 page). Check the proxy upstream / path rewrite. |
+| `time not implemented on this platform` | A `std::time::Instant::now()`/`SystemTime::now()` slipped into a wasm path; use `crate::clock`. |
+| `memory access out of bounds` at first draw | wasm stack too small; build with the 16 MiB `link-arg`. |
+| `there is no reactor running` | `tokio::time`/`spawn_blocking` on wasm; use `net_time`/`blocking`. |
+| Images/icons blank | Check `performance.getEntriesByType('resource')` for `cdn.rory` vs `cdn.discordapp.com`; ensure the URL rewrite is active and the dev proxy is up. |
+
+## Verified state (2026-12-07)
+
+- Logged-in client in Chromium: gateway READY, guilds/channels, message history and sending,
+  DMs, avatars/guild icons/channel icons/emoji sheets, `gg sans`/`gg mono`, copy/paste, sign-in
+  card and `#t=` links.
+- Zero panics in normal use; the wasm checks that caught the remaining traps were: the clock
+  panics, `spawn_blocking`, the gateway's zstd inflater, thread-spawning save paths, and the
+  1 MiB stack.
