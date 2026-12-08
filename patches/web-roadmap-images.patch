@@ -1,0 +1,521 @@
+﻿diff --git a/crates/gpui/Cargo.toml b/crates/gpui/Cargo.toml
+index e3acdac3aa..a6dcd9c46a 100644
+--- a/crates/gpui/Cargo.toml
++++ b/crates/gpui/Cargo.toml
+@@ -148,6 +148,18 @@ getrandom = { version = "0.3.4", features = ["wasm_js"] }
+ uuid = { workspace = true, features = ["js"] }
+ # The page's clock, for the compatibility shims in `nv12`/`last_draw_at`.
+ web-time.workspace = true
++# The browser's image pipeline (`createImageBitmap` decode in `platform.rs`): the page's window,
++# the bitmap/canvas types it hands back, and the promise bridge that keeps the decode future `Send`.
++js-sys.workspace = true
++wasm-bindgen-futures.workspace = true
++web-sys = { workspace = true, features = [
++    "Window",
++    "Blob",
++    "ImageBitmap",
++    "OffscreenCanvas",
++    "OffscreenCanvasRenderingContext2d",
++    "ImageData",
++] }
+ 
+ 
+ [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+diff --git a/crates/gpui/src/assets.rs b/crates/gpui/src/assets.rs
+index 036edcc0a4..7ca21e91bb 100644
+--- a/crates/gpui/src/assets.rs
++++ b/crates/gpui/src/assets.rs
+@@ -49,6 +49,8 @@ pub struct RenderImage {
+     pub(crate) scale_factor: f32,
+     /// The picture is replaced often (a video frame): it is drawn as it is, never as a scaled-down copy.
+     pub(crate) transient: bool,
++    /// The largest side this picture was decoded at (0 = uncapped); a re-decode keeps the cap.
++    pub(crate) max_decode: u32,
+     data: SmallVec<[Frame; 1]>,
+     /// The size and delay of each frame, kept when the pixels were let go ([`Self::without_pixels`]); `None` while the
+     /// frames hold their pixels.
+@@ -72,6 +74,7 @@ impl RenderImage {
+             id: ImageId(NEXT_ID.fetch_add(1, SeqCst)),
+             scale_factor: 1.0,
+             transient: false,
++            max_decode: 0,
+             data: data.into(),
+             released: None,
+         }
+@@ -85,6 +88,7 @@ impl RenderImage {
+             id: self.id,
+             scale_factor: self.scale_factor,
+             transient: self.transient,
++            max_decode: self.max_decode,
+             data: SmallVec::new(),
+             released: Some(
+                 (0..self.frame_count())
+@@ -106,6 +110,7 @@ impl RenderImage {
+             id: self.id,
+             scale_factor: self.scale_factor,
+             transient: self.transient,
++            max_decode: self.max_decode,
+             data: decoded.data,
+             released: None,
+         })
+@@ -127,6 +132,7 @@ impl RenderImage {
+         let mut next = Self::new(frames);
+         next.transient = self.transient;
+         next.scale_factor = self.scale_factor;
++        next.max_decode = self.max_decode;
+         next
+     }
+ 
+@@ -135,9 +141,15 @@ impl RenderImage {
+         self.data.into_iter()
+     }
+ 
+-    /// The largest side this picture may be decoded at; 0 when uncapped. This revision decodes at full size.
++    /// The largest side this picture may be decoded at; 0 when uncapped.
+     pub fn max_decode(&self) -> u32 {
+-        0
++        self.max_decode
++    }
++
++    /// Remembers the decode cap `side` for this picture, so a re-decode of the same bytes keeps it.
++    pub(crate) fn with_max_decode(mut self, side: u32) -> Self {
++        self.max_decode = side;
++        self
+     }
+ 
+     /// Marks a picture that is replaced often, such as a video frame: a scaled-down copy of it would be made and
+diff --git a/crates/gpui/src/elements/img.rs b/crates/gpui/src/elements/img.rs
+index d9e6e631b1..b1d901e9bb 100644
+--- a/crates/gpui/src/elements/img.rs
++++ b/crates/gpui/src/elements/img.rs
+@@ -24,6 +24,26 @@ use thiserror::Error;
+ 
+ use super::{Stateful, StatefulInteractiveElement};
+ 
++thread_local! {
++    /// The decode cap the `Img` being laid out or painted asked for. [`ImageDecoder::load`] reads it
++    /// while the asset system builds the decode future synchronously inside `use_data`, so the cap
++    /// reaches the decode without changing the `Asset` trait.
++    static MAX_DECODE_SIDE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
++}
++
++/// Runs `f` with the thread-local decode cap set to `side`, so a decode started inside reads it.
++pub(crate) fn with_max_decode_side<T>(side: u32, f: impl FnOnce() -> T) -> T {
++    let previous = MAX_DECODE_SIDE.with(|cap| cap.replace(side));
++    let out = f();
++    MAX_DECODE_SIDE.with(|cap| cap.set(previous));
++    out
++}
++
++/// The decode cap the current `Img` asked for; 0 when none did.
++pub(crate) fn current_max_decode_side() -> u32 {
++    MAX_DECODE_SIDE.with(|cap| cap.get())
++}
++
+ /// A picture an `Img` or a custom element painted: the encoded image and the decoded one the sprite atlas holds.
+ pub type PaintedImage = (Arc<Image>, Arc<RenderImage>);
+ 
+@@ -271,6 +291,8 @@ pub struct Img {
+     source: ImageSource,
+     style: ImageStyle,
+     image_cache: Option<AnyImageCache>,
++    /// The largest side the decoded picture may have (0 = uncapped); carried into the decode.
++    max_decode_side: u32,
+ }
+ 
+ /// Create a new image element.
+@@ -281,6 +303,7 @@ pub fn img(source: impl Into<ImageSource>) -> Img {
+         source: source.into(),
+         style: ImageStyle::default(),
+         image_cache: None,
++        max_decode_side: 0,
+     }
+ }
+ 
+@@ -294,10 +317,13 @@ impl Img {
+         ]
+     }
+ 
+-    /// Caps the decoded size at `side` pixels along the longest edge. This revision decodes at full
+-    /// size; the cap is accepted for source compatibility.
+-    pub fn max_decode_side(self, _side: u32) -> Self {
+-        self
++    /// Caps the decoded size at `side` pixels along the longest edge (0 = uncapped). The cap rides
++    /// into the decode and the decoded picture remembers it, so a re-decode keeps it.
++    pub fn max_decode_side(self, side: u32) -> Self {
++        Self {
++            max_decode_side: side,
++            ..self
++        }
+     }
+ 
+     /// Sets the image cache for the current node.
+@@ -388,13 +414,15 @@ impl Element for Img {
+                 |mut style, window, cx| {
+                     let mut replacement_id = None;
+ 
+-                    match self.source.use_data(
+-                        self.image_cache
+-                            .clone()
+-                            .or_else(|| window.image_cache_stack.last().cloned()),
+-                        window,
+-                        cx,
+-                    ) {
++                    match with_max_decode_side(self.max_decode_side, || {
++                        self.source.use_data(
++                            self.image_cache
++                                .clone()
++                                .or_else(|| window.image_cache_stack.last().cloned()),
++                            window,
++                            cx,
++                        )
++                    }) {
+                         Some(Ok(data)) => {
+                             let frame_count = data.frame_count();
+                             let max_frame_index = frame_count.saturating_sub(1);
+@@ -560,13 +588,15 @@ impl Element for Img {
+             window,
+             cx,
+             |style, window, cx| {
+-                if let Some(Ok(data)) = source.use_data(
+-                    self.image_cache
+-                        .clone()
+-                        .or_else(|| window.image_cache_stack.last().cloned()),
+-                    window,
+-                    cx,
+-                ) {
++                if let Some(Ok(data)) = with_max_decode_side(self.max_decode_side, || {
++                    source.use_data(
++                        self.image_cache
++                            .clone()
++                            .or_else(|| window.image_cache_stack.last().cloned()),
++                        window,
++                        cx,
++                    )
++                }) {
+                     if data.frame_count() == 0 {
+                         return;
+                     }
+@@ -694,7 +724,37 @@ impl Asset for ImageDecoder {
+         cx: &mut App,
+     ) -> impl Future<Output = Self::Output> + Send + 'static {
+         let renderer = cx.svg_renderer();
+-        async move { source.to_image_data(renderer).map_err(Into::into) }
++        // The cap the `Img` that started this load asked for (0 = uncapped); the asset system calls
++        // this synchronously inside `use_data`, so the thread-local still holds it.
++        let max_side = current_max_decode_side();
++        #[cfg(target_arch = "wasm32")]
++        {
++            async move {
++                // Let the browser decode off-thread first; fall back to the `image` crate for the
++                // formats it cannot handle (animated GIF/WebP, SVG) or when it fails.
++                if let Some(decoded) = source.to_image_data_web(max_side) {
++                    match decoded.await {
++                        Ok(image) => return Ok(image),
++                        Err(error) => {
++                            log::debug!(
++                                "browser image decode failed, falling back to the `image` crate: {error:?}"
++                            );
++                        }
++                    }
++                }
++                source
++                    .to_image_data_max_side(renderer, max_side)
++                    .map_err(Into::into)
++            }
++        }
++        #[cfg(not(target_arch = "wasm32"))]
++        {
++            async move {
++                source
++                    .to_image_data_max_side(renderer, max_side)
++                    .map_err(Into::into)
++            }
++        }
+     }
+ }
+ 
+diff --git a/crates/gpui/src/platform.rs b/crates/gpui/src/platform.rs
+index 860ca8715e..42eeab0056 100644
+--- a/crates/gpui/src/platform.rs
++++ b/crates/gpui/src/platform.rs
+@@ -51,6 +51,10 @@ use anyhow::{Context as _, Result};
+ use async_task::Runnable;
+ use collections::FxHashMap;
+ use futures::channel::oneshot;
++#[cfg(target_arch = "wasm32")]
++use web_sys::wasm_bindgen::JsCast as _;
++#[cfg(target_arch = "wasm32")]
++use web_sys::wasm_bindgen::JsValue;
+ #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+ use image::RgbaImage;
+ use image::codecs::{gif::GifDecoder, webp::WebPDecoder};
+@@ -3474,6 +3478,32 @@ pub(crate) fn decode_webp_image(bytes: &[u8]) -> Result<SmallVec<[Frame; 1]>> {
+     }
+ }
+ 
++/// Rescales every frame so its longest edge is at most `max_side` pixels, keeping each frame's delay and placement.
++/// A frame already within the cap is kept as it is. The pixels are BGRA; the resampler treats them as opaque bytes.
++fn downscale_frames(frames: &SmallVec<[Frame; 1]>, max_side: u32) -> SmallVec<[Frame; 1]> {
++    frames
++        .iter()
++        .map(|frame| {
++            let buffer = frame.buffer();
++            let (width, height) = buffer.dimensions();
++            let longest = width.max(height);
++            if longest <= max_side {
++                return frame.clone();
++            }
++            let scale = max_side as f32 / longest as f32;
++            let new_width = (width as f32 * scale).round().max(1.) as u32;
++            let new_height = (height as f32 * scale).round().max(1.) as u32;
++            let resized = image::imageops::resize(
++                buffer,
++                new_width,
++                new_height,
++                image::imageops::FilterType::Triangle,
++            );
++            Frame::from_parts(resized, frame.left(), frame.top(), frame.delay())
++        })
++        .collect()
++}
++
+ impl Hash for Image {
+     fn hash<H: Hasher>(&self, state: &mut H) {
+         state.write_u64(self.id);
+@@ -3535,16 +3565,30 @@ impl Image {
+     }
+ 
+     /// Convert the clipboard image to an `ImageData` object.
+-    /// Decodes the image, at most `max_side` pixels along its longest edge. This revision has no decode cap, so the
+-    /// image is decoded at full size.
++    /// Decodes the image, at most `max_side` pixels along its longest edge (0 = uncapped); the picture remembers the
++    /// cap so a re-decode of the same bytes keeps it.
+     pub fn to_image_data_max_side(
+         &self,
+         svg_renderer: SvgRenderer,
+-        _max_side: u32,
++        max_side: u32,
+     ) -> Result<Arc<RenderImage>> {
+-        self.to_image_data(svg_renderer)
++        // An uncapped picture is already within bounds, and an SVG renders at its intrinsic size.
++        if max_side == 0 || self.format == ImageFormat::Svg {
++            return self.to_image_data(svg_renderer);
++        }
++        let decoded = self.to_image_data(svg_renderer)?;
++        let frames = Arc::into_inner(decoded)
++            .map(|image| {
++                let frames: SmallVec<[Frame; 1]> = image.into_frames().collect();
++                downscale_frames(&frames, max_side)
++            })
++            .unwrap_or_default();
++        Ok(Arc::new(
++            RenderImage::new(frames).with_max_decode(max_side),
++        ))
+     }
+ 
++    /// Decodes the image at its full size, without a cap.
+     pub fn to_image_data(&self, svg_renderer: SvgRenderer) -> Result<Arc<RenderImage>> {
+         let frames = match self.format {
+             ImageFormat::Gif => decode_gif_image(&self.bytes)?,
+@@ -3570,12 +3614,175 @@ impl Image {
+         self.format
+     }
+ 
+-    /// Get the raw bytes of the clipboard image
++    /// Get the raw bytes of this image
+     pub fn bytes(&self) -> &[u8] {
+         self.bytes.as_slice()
+     }
+ }
+ 
++/// The browser's image pipeline, for the web build only: `createImageBitmap` decodes on a browser
++/// thread ΓÇö off the single thread the client runs on ΓÇö then the bitmap is drawn into an
++/// `OffscreenCanvas` and read back as the same BGRA frames the `image` crate produces.
++#[cfg(target_arch = "wasm32")]
++impl Image {
++    /// Decodes through `createImageBitmap`, applying the decode cap `max_side` (0 = uncapped) to the
++    /// result. `None` when these bytes cannot go through the browser this way ΓÇö an animated GIF/WebP
++    /// (the browser would only hand back its first frame) or an SVG ΓÇö so the caller falls back to the
++    /// `image` crate. The future is `Send`: the browser work runs in a `spawn_local` task and the
++    /// picture comes back over a channel, so nothing non-`Send` is held across the await.
++    pub fn to_image_data_web(
++        &self,
++        max_side: u32,
++    ) -> Option<impl std::future::Future<Output = Result<Arc<RenderImage>>> + Send + 'static> {
++        if self.format == ImageFormat::Svg || is_animated_image(&self.bytes) {
++            return None;
++        }
++        let bytes = self.bytes.clone();
++        Some(async move {
++            let (sender, receiver) = oneshot::channel();
++            if !start_bitmap_decode(bytes, max_side, sender) {
++                return Err(anyhow::anyhow!("the browser image decoder is unavailable"));
++            }
++            Ok(receiver
++                .await
++                .map_err(|_| anyhow::anyhow!("the browser image decode was canceled"))??)
++        })
++    }
++}
++
++/// Whether these encoded bytes are an animation the browser's `createImageBitmap` would flatten to a
++/// single frame: any GIF, or a WebP carrying an `ANIM` chunk.
++#[cfg(target_arch = "wasm32")]
++fn is_animated_image(bytes: &[u8]) -> bool {
++    if bytes.starts_with(b"GIF8") {
++        return true;
++    }
++    // RIFF....WEBP, then walk the chunks looking for `ANIM`.
++    if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
++        return false;
++    }
++    let mut offset = 12;
++    while offset + 8 <= bytes.len() {
++        let four_cc = &bytes[offset..offset + 4];
++        let size = u32::from_le_bytes([
++            bytes[offset + 4],
++            bytes[offset + 5],
++            bytes[offset + 6],
++            bytes[offset + 7],
++        ]) as usize;
++        if four_cc == b"ANIM" {
++            return true;
++        }
++        // Chunk data is padded to an even size.
++        offset += 8 + size + (size & 1);
++    }
++    false
++}
++
++/// Hands the bytes to `createImageBitmap` and arranges for the decoded bitmap to be drawn, read back and
++/// sent through `sender`. Returns `false` when the browser offers no way to start (no window, the API
++/// is missing or the blob cannot be built), so the caller can fall back. The decode itself runs in a
++/// `spawn_local` task: it is not `Send`, and the page is single-threaded anyway.
++#[cfg(target_arch = "wasm32")]
++fn start_bitmap_decode(
++    bytes: Vec<u8>,
++    max_side: u32,
++    sender: oneshot::Sender<Result<Arc<RenderImage>>>,
++) -> bool {
++    let Some(window) = web_sys::window() else {
++        return false;
++    };
++    let uint8_array = js_sys::Uint8Array::from(bytes.as_slice());
++    let parts = js_sys::Array::of1(uint8_array.as_ref());
++    let Ok(blob) = web_sys::Blob::new_with_u8_array_sequence(parts.as_ref()) else {
++        return false;
++    };
++    let Ok(promise) = window.create_image_bitmap_with_blob(&blob) else {
++        return false;
++    };
++    wasm_bindgen_futures::spawn_local(async move {
++        let result = match wasm_bindgen_futures::JsFuture::from(promise).await {
++            Ok(value) => bitmap_to_render_image(value, max_side),
++            Err(error) => Err(anyhow::anyhow!("createImageBitmap rejected: {error:?}")),
++        };
++        let _ = sender.send(result);
++    });
++    true
++}
++
++/// Draws a decoded `ImageBitmap` into an `OffscreenCanvas` at most `max_side` along its longest edge and
++/// reads the pixels back as one BGRA frame.
++#[cfg(target_arch = "wasm32")]
++fn bitmap_to_render_image(value: JsValue, max_side: u32) -> Result<Arc<RenderImage>> {
++    let bitmap: web_sys::ImageBitmap = value
++        .dyn_into()
++        .map_err(|_| anyhow::anyhow!("createImageBitmap did not resolve to an ImageBitmap"))?;
++    let (source_width, source_height) = (bitmap.width(), bitmap.height());
++    let (width, height) = if max_side > 0 {
++        let longest = source_width.max(source_height);
++        if longest > max_side {
++            let scale = f64::from(max_side) / f64::from(longest);
++            (
++                (f64::from(source_width) * scale).round().max(1.) as u32,
++                (f64::from(source_height) * scale).round().max(1.) as u32,
++            )
++        } else {
++            (source_width, source_height)
++        }
++    } else {
++        (source_width, source_height)
++    };
++    if width == 0 || height == 0 {
++        anyhow::bail!("the decoded bitmap is empty");
++    }
++
++    let canvas = web_sys::OffscreenCanvas::new(width, height)
++        .map_err(|error| anyhow::anyhow!("creating the OffscreenCanvas: {error:?}"))?;
++    // The pixels are read back once per picture: ask for the CPU-friendly readback path.
++    let options = js_sys::Object::new();
++    js_sys::Reflect::set(
++        &options,
++        &JsValue::from_str("willReadFrequently"),
++        &JsValue::TRUE,
++    )
++    .map_err(|error| anyhow::anyhow!("setting the canvas readback option: {error:?}"))?;
++    let context = canvas
++        .get_context_with_context_options("2d", &options)
++        .map_err(|error| anyhow::anyhow!("getting the 2D context: {error:?}"))?
++        .ok_or_else(|| anyhow::anyhow!("the browser has no 2D canvas context"))?
++        .dyn_into::<web_sys::OffscreenCanvasRenderingContext2d>()
++        .map_err(|error| anyhow::anyhow!("unexpected 2D context: {error:?}"))?;
++    context
++        .draw_image_with_image_bitmap_and_dw_and_dh(
++            &bitmap,
++            0.0,
++            0.0,
++            f64::from(width),
++            f64::from(height),
++        )
++        .map_err(|error| anyhow::anyhow!("drawing the bitmap: {error:?}"))?;
++    let image_data = context
++        .get_image_data(0.0, 0.0, f64::from(width), f64::from(height))
++        .map_err(|error| anyhow::anyhow!("reading the bitmap pixels: {error:?}"))?;
++    let mut pixels = image_data.data().0;
++    if pixels.len() != width as usize * height as usize * 4 {
++        anyhow::bail!(
++            "the bitmap readback returned {} bytes, expected {}",
++            pixels.len(),
++            width as usize * height as usize * 4
++        );
++    }
++    // The canvas is RGBA; GPUI's frames are BGRA.
++    for pixel in pixels.chunks_exact_mut(4) {
++        pixel.swap(0, 2);
++    }
++    let buffer = image::RgbaImage::from_vec(width, height, pixels)
++        .ok_or_else(|| anyhow::anyhow!("the bitmap readback size does not match"))?;
++    Ok(Arc::new(
++        RenderImage::new(SmallVec::from_elem(Frame::new(buffer), 1)).with_max_decode(max_side),
++    ))
++}
++
+ /// A clipboard item that should be copied to the clipboard
+ #[derive(Clone, Debug, Eq, PartialEq)]
+ pub struct ClipboardString {
+diff --git a/crates/gpui_platform/src/gpui_platform.rs b/crates/gpui_platform/src/gpui_platform.rs
+index 94dbe5edc7..4bee9dce0a 100644
+--- a/crates/gpui_platform/src/gpui_platform.rs
++++ b/crates/gpui_platform/src/gpui_platform.rs
+@@ -50,6 +50,19 @@ pub fn single_threaded_web() -> gpui::Application {
+     gpui::Application::with_platform(platform)
+ }
+ 
++/// Unlike `single_threaded_web`, this returns a single-threaded web application with an explicit
++/// graphics backend preference, for the page's `?backend=webgl` / `?backend=webgpu` switch.
++#[cfg(target_family = "wasm")]
++pub fn single_threaded_web_with_backend(
++    backend_preference: WebBackendPreference,
++) -> gpui::Application {
++    let platform = Rc::new(gpui_web::WebPlatform::new_with_backend(
++        false,
++        backend_preference,
++    ));
++    gpui::Application::with_platform(platform)
++}
++
+ /// Initializes panic hooks and logging for the web platform.
+ /// Call this before running the application in a wasm_bindgen entrypoint.
+ #[cfg(target_family = "wasm")]
