@@ -1,0 +1,88 @@
+diff --git a/crates/gpui_web/src/canvas_text.rs b/crates/gpui_web/src/canvas_text.rs
+index aab243b..6b3e3b3 100644
+--- a/crates/gpui_web/src/canvas_text.rs
++++ b/crates/gpui_web/src/canvas_text.rs
+@@ -148,14 +148,13 @@ pub(crate) fn rasterize(
+         .context("Canvas text raster byte count overflow")?;
+ 
+     with_canvas(|canvas| {
+-        // Shrink before growing so intermediate canvas sizes obey the pixel cap.
+-        if height < canvas.canvas.height() {
+-            canvas.canvas.set_height(height);
+-        }
+-        if canvas.canvas.width() != width {
++        // Grow the backing store, never shrink it: assigning width/height reallocates the
++        // canvas and resets its 2D state, and consecutive glyphs rarely share a raster size.
++        // The live canvas stays within MAX_RASTER_PIXELS because every raster is.
++        if width > canvas.canvas.width() {
+             canvas.canvas.set_width(width);
+         }
+-        if canvas.canvas.height() != height {
++        if height > canvas.canvas.height() {
+             canvas.canvas.set_height(height);
+         }
+         canvas.configure(css_font)?;
+diff --git a/crates/gpui_web/src/window.rs b/crates/gpui_web/src/window.rs
+index fed3036..001c822 100644
+--- a/crates/gpui_web/src/window.rs
++++ b/crates/gpui_web/src/window.rs
+@@ -84,6 +84,10 @@ pub(crate) struct WebWindowInner {
+     /// pans must leave them untouched, or scrolling over editable content
+     /// flickers the keyboard and drags the caret around.
+     pub(crate) touch_tap_candidate: Cell<Option<(i32, Point<Pixels>)>>,
++    /// Set when the browser's geometry may have changed (resize, zoom, visual viewport move); the
++    /// next `prepare_frame` samples it once. Reading `getBoundingClientRect` and six more layout
++    /// boxes every rAF forced a synchronous layout per frame for geometry that changes rarely.
++    viewport_dirty: Cell<bool>,
+     mql_handle: RefCell<Option<MqlHandle>>,
+     pending_physical_size: Cell<Option<(u32, u32)>>,
+     raf_id: Cell<Option<i32>>,
+@@ -224,6 +228,7 @@ impl WebWindow {
+             suppress_focus_status_events: Cell::new(false),
+             gesture_start_visual_viewport_height: Cell::new(0.0),
+             touch_tap_candidate: Cell::new(None),
++            viewport_dirty: Cell::new(true),
+             mql_handle: RefCell::new(None),
+             pending_physical_size: Cell::new(None),
+             raf_id: Cell::new(None),
+@@ -364,6 +369,7 @@ impl WebWindow {
+             inner
+                 .pending_physical_size
+                 .set(Some((clamped_width, clamped_height)));
++            inner.viewport_dirty.set(true);
+ 
+             {
+                 let mut s = inner.state.borrow_mut();
+@@ -419,6 +425,7 @@ impl WebWindowInner {
+     }
+ 
+     pub(crate) fn notify_viewport_changed(&self) {
++        self.viewport_dirty.set(true);
+         self.with_callback(
+             |callbacks| &mut callbacks.visual_viewport_changed,
+             |callback| callback(),
+@@ -456,12 +463,6 @@ impl WebWindowInner {
+     fn create_raf_closure(self: &Rc<Self>) -> Closure<dyn FnMut()> {
+         let this = Rc::clone(self);
+         let closure = Closure::new(move || {
+-            if let Some(stack) = js_sys::Reflect::get(&js_sys::Error::new("raf"), &"stack".into())
+-                .ok()
+-                .and_then(|stack| stack.as_string())
+-            {
+-                web_sys::console::log_1(&format!("RAF enter :: {stack}").into());
+-            }
+             // The request that fired is no longer pending; clear it before
+             // running the frame so wakeups issued while the frame executes
+             // (e.g. views invalidated during draw) schedule the next request
+@@ -838,6 +839,11 @@ impl PlatformWindow for WebWindow {
+     }
+ 
+     fn prepare_frame(&self) -> bool {
++        // Browser geometry is sampled when something flags it (the ResizeObserver, a visual
++        // viewport move, a DPR change), not on every frame: those getters force layout.
++        if !self.inner.viewport_dirty.replace(false) {
++            return false;
++        }
+         self.inner.sample_viewport()
+     }
+ 

@@ -4,6 +4,7 @@
 # Requires: git. Produces vendor/zed at the pinned commit with:
 #   1. gravecord's own patch for this Zed revision (patches/gpui.patch)
 #   2. the wasm-enabling patch from this repository (patches/zed-wasm.patch)
+#   3. the web renderer's layout/readback fixes (patches/render-perf.patch)
 $ErrorActionPreference = "Stop"
 $rev = "b5cd310b3b54dfc659fcc06453e6358843dfe216"
 $root = Split-Path -Parent $PSScriptRoot
@@ -15,4 +16,5 @@ if (-not (Test-Path "$root\vendor\zed\.git")) {
 git -C "$root\vendor\zed" checkout -q $rev
 git -C "$root\vendor\zed" apply "$root\patches\gpui.patch"
 git -C "$root\vendor\zed" apply "$root\patches\zed-wasm.patch"
-Write-Host "vendor/zed ready at $rev (both patches applied)"
+git -C "$root\vendor\zed" apply "$root\patches\render-perf.patch"
+Write-Host "vendor/zed ready at $rev (all patches applied)"

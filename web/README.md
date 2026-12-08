@@ -106,17 +106,67 @@ Switch Accounts work in the browser.
   decodes ETF/JSON frames directly; the native zstd inflater is cfg'd out. The voice gateway is
   not used yet (see gaps).
 - **Fonts.** The official `gg sans`/`gg mono` are decoded from `.woff2` at runtime on desktop
-  with `wuff`, which a page cannot run. The decoded faces are bundled in
-  `app-web/fonts/gg/` and registered by `run_client`.
-- **Icons.** The desktop's `AssetSource` reads `app/assets`; the page has no folder, so
-  `app/build.rs` embeds the tree (1,259 files, ~1.6 MB) and `run_client` installs an
-  `EmbeddedAssets` source.
+  with `wuff`, which a page cannot run. Every face the desktop decoded (the whole local font
+  cache: gg sans, gg mono, Plex, LiLex) plus `Noto Sans Math` for Unicode math letters is
+  bundled in `app-web/fonts/` and registered by `run_client`.
+- **Icons and assets.** The desktop's `AssetSource` reads `app/assets`; the page has no folder,
+  so `app/build.rs` packs the whole tree and the bundled fonts into one `asset_pack.bin` blob
+  with a sorted index, and `run_client` installs an `EmbeddedAssets` source that slices it. One
+  allocation instead of a thousand `include_bytes!` symbols.
 - **Images.** URLs built for `cdn.discordapp.com` / `media.discordapp.net` are rewritten to the
   instance CDN (`pin::MEDIA_HOST`), and Discord web assets to the local proxy, in
   `dc-http-web::fetch_public*`. The 16 MiB wasm stack is set in `build-real-web.bat`.
 - **Sounds.** `sounds.rs` keeps its API; on wasm the `web_sound` backend decodes with the
   browser's `decodeAudioData` and plays through WebAudio (gain per sound, `stop` via the source
   node). Custom plugin sound files and capture-run traces stay desktop-only.
+
+## Rendering (GPUI on wgpu)
+
+The page draws through GPUI's web platform onto a `<canvas>` owned by a wgpu surface: **WebGPU**
+when the browser has it, **WebGL2** otherwise. GPUI builds an instanced scene (quads, shadows,
+paths, monochrome/colour sprites) and the renderer uploads it into one instance buffer, with one
+texture atlas for glyphs and one for images. Frames are on demand — `Window::prepare_frame` is
+the only per-frame hook, and the renderer draws only when GPUI's invalidator is dirty.
+
+Optimizations in the web backend (see `patches/render-perf.patch`):
+
+- **Browser geometry is sampled only when it changes.** `prepare_frame` used to call
+  `getBoundingClientRect` on the canvas, `client_width/height` on the root and four safe-area
+  probes on every frame — seven forced layout reads per frame for geometry that changes on
+  resize/zoom only. A `viewport_dirty` flag set by the `ResizeObserver`, the visual-viewport
+  listeners and DPR changes now gates the sample.
+- **No per-frame console logging.** The rAF closure created an `Error` and formatted its stack
+  into `console.log` every frame (a debug leftover). Removed; its cost showed up in CPU profiles.
+- **Text raster canvas grows, never shrinks.** Assigning `OffscreenCanvas.width/height`
+  reallocates the backing store and resets the 2D context. The glyph rasterizer used to resize
+  for every glyph whose box differed from the previous one; it now keeps the largest size and
+  clears only the raster rectangle.
+
+What is already efficient, so don't "optimize" it away: opaque canvas (no per-frame compositing
+of the page behind it), 1× sample count on the surface (MSAA is only used for path
+rasterization), glyph and image atlases that persist across frames, and instanced draws instead
+of per-primitive draw calls. `backdrop_blur` is parsed but skipped by the wgpu renderer, so the
+profile/embed blurs cost nothing on the web.
+
+Measured baseline (Chrome 152, 744×899 backing store): scrolling was ~35 fps with the main
+thread ~91 % idle, i.e. frame pacing/layout stalls rather than CPU or fill rate. Re-measure after
+`patches/render-perf.patch`.
+
+### Where further gains would come from
+
+- **Damage rectangles.** GPUI's `Scene` has no damaged-region tracking, so every frame re-renders
+  the full window into the swapchain. A persistent offscreen colour target plus scissored redraws
+  of dirty rects would cut GPU work for the mostly-static UI; it needs scene-level damage
+  propagation and a final blit, and is the largest remaining renderer win.
+- **Async glyph rasterization.** Rasterization still does `Canvas2D fillText → getImageData`
+  (a CPU readback) for each new glyph. `createImageBitmap` + `copyExternalImageToTexture` would
+  keep the pixels on the GPU side and remove the readback, at the cost of an async glyph-atlas
+  upload path.
+- **OffscreenCanvas in a worker.** Moving wgpu to a worker (`transferControlToOffscreen`) needs
+  `SharedArrayBuffer` (COOP/COEP headers), a scene IPC protocol and a worker-side gpui runner —
+  architectural, not a patch.
+- **Adaptive resolution.** Rendering into a 0.75× offscreen target during scroll/resize and
+  upscaling on present trades sharpness for frame rate on weak GPUs.
 
 ## Known gaps
 
