@@ -120,11 +120,13 @@ Switch Accounts work in the browser.
 
 ## Known gaps
 
-- **Voice/WebRTC:** not implemented in the web build yet. Spacebar's voice is WebRTC-only
-  (Pion/Medooze/mediasoup on the server), so a browser engine is possible: voice gateway
-  identify → `select_protocol` with `protocol: "webrtc"` and an SDP offer → server SDP answer →
-  `RTCPeerConnection` with `setup=passive`. The desktop engine (`dc-voice`) speaks UDP/RTP and
-  does not apply to a page.
+- **Voice/WebRTC:** a browser engine exists (`app/src/voice_web.rs`): voice gateway identify →
+  `select_protocol` with `protocol: "webrtc"` and an SDP offer → server SDP answer →
+  `RTCPeerConnection` with `setup=passive`, mic capture (listen-only when the mic is denied),
+  heartbeats and speaking updates. **Not usable against the current instance yet:** joining a
+  voice channel reaches the voice gateway, but the server did not complete the browser handshake
+  during testing (`createOffer`/SDP/ICE stage), so the UI shows "Disconnected". Desktop voice
+  (`dc-voice`, UDP/RTP) is unaffected and remains the working path.
 - **Screen share / camera / clips:** native capture and encoders are not in the wasm graph.
 - **Notifications, tray, hotkeys, credential keyring:** not available in a page.
 - Large builds and the 190 MB debug wasm are expected; a release wasm build is not wired yet.
@@ -149,7 +151,8 @@ Switch Accounts work in the browser.
 
 - Logged-in client in Chromium: gateway READY, guilds/channels, message history and sending,
   DMs, avatars/guild icons/channel icons/emoji sheets, `gg sans`/`gg mono`, copy/paste, sign-in
-  card and `#t=` links.
+  card and `#t=` links, and UI sounds decoded/played through WebAudio (verified: the `mute`
+  sound fetched and played, `2ch 48000Hz`).
 - Zero panics in normal use; the wasm checks that caught the remaining traps were: the clock
   panics, `spawn_blocking`, the gateway's zstd inflater, thread-spawning save paths, and the
   1 MiB stack.

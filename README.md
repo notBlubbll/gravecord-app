@@ -70,8 +70,9 @@ tokens are kept in `localStorage`. Requirements, settings and failure modes are 
 - Web: the **real client** (not the demo shell) runs in Chromium against the instance —
   gateway READY, guilds/channels, message history and sending, DMs, avatars and icons, real
   `gg sans` fonts, copy/paste, and account tokens persisted in `localStorage`.
-- Web gaps: voice/WebRTC, screen share/camera, tray/hotkeys and native notifications are not
-  in the browser build yet (see `web/README.md`).
+- Web gaps: voice/WebRTC (engine written, the instance's voice server does not complete the
+  browser handshake yet), screen share/camera, tray/hotkeys and native notifications are not
+  usable in the browser build (see `web/README.md`).
 
 ## Licensing
 
