@@ -5,6 +5,7 @@
 #   1. gravecord's own patch for this Zed revision (patches/gpui.patch)
 #   2. the wasm-enabling patch from this repository (patches/zed-wasm.patch)
 #   3. the web renderer's layout/readback fixes (patches/render-perf.patch)
+#   4. newer-GPUI API shims for upstream 0.5.2's video/image code (patches/gpui-compat.patch)
 $ErrorActionPreference = "Stop"
 $rev = "b5cd310b3b54dfc659fcc06453e6358843dfe216"
 $root = Split-Path -Parent $PSScriptRoot
@@ -17,4 +18,5 @@ git -C "$root\vendor\zed" checkout -q $rev
 git -C "$root\vendor\zed" apply "$root\patches\gpui.patch"
 git -C "$root\vendor\zed" apply "$root\patches\zed-wasm.patch"
 git -C "$root\vendor\zed" apply "$root\patches\render-perf.patch"
+git -C "$root\vendor\zed" apply "$root\patches\gpui-compat.patch"
 Write-Host "vendor/zed ready at $rev (all patches applied)"

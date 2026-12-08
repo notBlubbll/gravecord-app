@@ -168,6 +168,24 @@ thread ~91 % idle, i.e. frame pacing/layout stalls rather than CPU or fill rate.
 - **Adaptive resolution.** Rendering into a 0.75× offscreen target during scroll/resize and
   upscaling on present trades sharpness for frame rate on weak GPUs.
 
+## Upstream base (0.5.2)
+
+The fork is merged onto upstream gravecord **0.5.2** (the 137 commits after 0.5.0), not a
+cherry-pick list. Notable additions now in the tree: the gateway's `zlib-stream` fallback, the
+disk-cache I/O semaphore and emoji cell packs, Lottie still caching, signed-attachment URL refresh,
+the rewritten Spotify sync engine, build-time `dc-intl` catalogs and the new Clips/video players.
+Every fork change is kept; the browser-specific gates are the same ones listed below.
+
+Two upstream changes need newer GPUI than the pinned `vendor/zed`: the Windows NV12/D3D11 video
+path and a set of image/memory-optimization hooks. `patches/gpui-compat.patch` adds compatible
+types and no-op hooks to the pin, and the client runs its **CPU BGRA video path** until the vendor
+is upgraded (the NV12 GPU path is compiled but disabled in `voice_video::gpu_video`). Desktop
+video playback works; it just does not use the zero-copy NV12 renderer.
+
+The updater feed points at `notBlubbll/gravecord-app` (the backup repository), so a patched build
+never offers upstream's installer. Delete any staged `gravecord-setup-*.exe` under
+`%LOCALAPPDATA%\gravecord\update` after switching from an upstream build.
+
 ## Known gaps
 
 - **Voice/WebRTC:** a browser engine exists (`app/src/voice_web.rs`): voice gateway identify →

@@ -1,0 +1,326 @@
+diff --git a/crates/gpui/Cargo.toml b/crates/gpui/Cargo.toml
+index f215c00..e3acdac 100644
+--- a/crates/gpui/Cargo.toml
++++ b/crates/gpui/Cargo.toml
+@@ -146,6 +146,8 @@ subsecond = { version = "=0.7.10", optional = true }
+ [target.'cfg(target_family = "wasm")'.dependencies]
+ getrandom = { version = "0.3.4", features = ["wasm_js"] }
+ uuid = { workspace = true, features = ["js"] }
++# The page's clock, for the compatibility shims in `nv12`/`last_draw_at`.
++web-time.workspace = true
+ 
+ 
+ [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+diff --git a/crates/gpui/src/app/context.rs b/crates/gpui/src/app/context.rs
+index aba7361..1483e39 100644
+--- a/crates/gpui/src/app/context.rs
++++ b/crates/gpui/src/app/context.rs
+@@ -37,6 +37,15 @@ impl<'a, T> ops::DerefMut for Context<'a, T> {
+ }
+ 
+ impl<'a, T: 'static> Context<'a, T> {
++    /// Replaces an image's pixels in the atlas in place. This GPUI revision has no atlas-in-place
++    /// update; the replacement gets a fresh id from `RenderImage::succeed`, so it draws on its own.
++    pub fn replace_image(
++        &mut self,
++        _image: &std::sync::Arc<crate::RenderImage>,
++        _overrides: Option<()>,
++    ) {
++    }
++
+     pub(crate) fn new_context(app: &'a mut App, entity_state: WeakEntity<T>) -> Self {
+         Self { app, entity_state }
+     }
+diff --git a/crates/gpui/src/app.rs b/crates/gpui/src/app.rs
+index 6a1be85..adc2530 100644
+--- a/crates/gpui/src/app.rs
++++ b/crates/gpui/src/app.rs
+@@ -994,6 +994,21 @@ pub struct App {
+ }
+ 
+ impl App {
++    /// Frees cached frame buffers. This revision has no separate frame-buffer pool to trim.
++    pub fn trim_frame_buffers(&mut self) {}
++
++    /// When the last frame was drawn. This revision does not record it; `None` makes the idle trim
++    /// skip its draw-age gate rather than trim a window that is still drawing.
++    #[cfg(not(target_arch = "wasm32"))]
++    pub fn last_draw_at(&self) -> Option<std::time::Instant> {
++        None
++    }
++
++    /// The page's clock, matching `crate::clock` on wasm.
++    #[cfg(target_arch = "wasm32")]
++    pub fn last_draw_at(&self) -> Option<::web_time::Instant> {
++        None
++    }
+ 
+     #[allow(clippy::new_ret_no_self)]
+     pub(crate) fn new_app(
+diff --git a/crates/gpui/src/assets.rs b/crates/gpui/src/assets.rs
+index f53b8ba..036edcc 100644
+--- a/crates/gpui/src/assets.rs
++++ b/crates/gpui/src/assets.rs
+@@ -121,6 +121,25 @@ impl RenderImage {
+         self.released.is_none()
+     }
+ 
++    /// A copy of this picture with `frames` as its pixels. This revision has no atlas-in-place replacement, so the
++    /// copy gets a fresh id: the caller's `Context::replace_image` is a no-op and it drops the old picture.
++    pub fn succeed(&self, frames: impl Into<SmallVec<[Frame; 1]>>) -> Self {
++        let mut next = Self::new(frames);
++        next.transient = self.transient;
++        next.scale_factor = self.scale_factor;
++        next
++    }
++
++    /// Consumes the picture into its frames.
++    pub fn into_frames(self) -> impl Iterator<Item = Frame> {
++        self.data.into_iter()
++    }
++
++    /// The largest side this picture may be decoded at; 0 when uncapped. This revision decodes at full size.
++    pub fn max_decode(&self) -> u32 {
++        0
++    }
++
+     /// Marks a picture that is replaced often, such as a video frame: a scaled-down copy of it would be made and
+     /// thrown away every frame.
+     pub fn transient(mut self) -> Self {
+diff --git a/crates/gpui/src/elements/img.rs b/crates/gpui/src/elements/img.rs
+index 21a1012..d9e6e63 100644
+--- a/crates/gpui/src/elements/img.rs
++++ b/crates/gpui/src/elements/img.rs
+@@ -294,6 +294,12 @@ impl Img {
+         ]
+     }
+ 
++    /// Caps the decoded size at `side` pixels along the longest edge. This revision decodes at full
++    /// size; the cap is accepted for source compatibility.
++    pub fn max_decode_side(self, _side: u32) -> Self {
++        self
++    }
++
+     /// Sets the image cache for the current node.
+     ///
+     /// If the `image_cache` is not explicitly provided, the function will determine the image cache by:
+diff --git a/crates/gpui/src/gpui.rs b/crates/gpui/src/gpui.rs
+index f2293f6..868c9ad 100644
+--- a/crates/gpui/src/gpui.rs
++++ b/crates/gpui/src/gpui.rs
+@@ -59,6 +59,8 @@ mod text_system;
+ mod util;
+ mod view;
+ mod window;
++mod nv12;
++pub use nv12::*;
+ 
+ #[cfg(feature = "profiler")]
+ mod debug_overlay;
+@@ -350,4 +352,8 @@ pub struct GpuSpecs {
+     pub driver_name: String,
+     /// Further information about the driver, as reported by Vulkan.
+     pub driver_info: String,
+-}
+\ No newline at end of file
++}
++
++/// Clears a failed image asset so a late-arriving byte refill can be decoded again. This GPUI
++/// revision keeps no failed-asset cache; the call is kept for source compatibility.
++pub fn clear_failed_image_asset(_image: &std::sync::Arc<Image>, _cx: &mut App) {}
+diff --git a/crates/gpui/src/nv12.rs b/crates/gpui/src/nv12.rs
+new file mode 100644
+index 0000000..ea72cde
+--- /dev/null
++++ b/crates/gpui/src/nv12.rs
+@@ -0,0 +1,106 @@
++//! NV12 GPU video frames: the API a newer GPUI exposes to clients that decode on the GPU.
++//!
++//! This pinned GPUI revision has no D3D11/NV12 surface support. The types below keep clients that
++//! name them compiling, and `Window::present_nv12` reports that nothing was presented so they
++//! fall back to CPU BGRA frames. Replace this module when `vendor/zed` moves to a revision with
++//! the real implementation.
++
++use std::sync::Arc;
++use std::sync::atomic::{AtomicU64, Ordering};
++
++/// A decoded picture's D3D11-backed NV12 surface, readable back as bytes on demand.
++///
++/// The handle accessors are only meaningful when a real DirectX renderer opens the texture; this
++/// revision's renderer does not, so their defaults are inert.
++pub trait SharedD3d11Nv12: Send + Sync {
++    fn device_id(&self) -> u64 {
++        0
++    }
++
++    fn adapter_luid(&self) -> u64 {
++        0
++    }
++
++    fn pool_id(&self) -> u64 {
++        0
++    }
++
++    fn slot_index(&self) -> u32 {
++        0
++    }
++
++    fn texture_nt_handle(&self) -> usize {
++        0
++    }
++
++    fn ready_fence_nt_handle(&self) -> usize {
++        0
++    }
++
++    fn release_fence_nt_handle(&self) -> usize {
++        0
++    }
++
++    fn ready_value(&self) -> u64 {
++        0
++    }
++
++    fn next_release_value(&self) -> u64 {
++        0
++    }
++
++    fn mark_released(&self, _release_value: u64) {}
++
++    fn report_device_error(&self) {}
++
++    fn to_cpu_nv12(&self) -> Option<Arc<[u8]>> {
++        None
++    }
++}
++
++/// Where a frame's NV12 bytes live.
++pub enum Nv12Source {
++    /// A zero-copy D3D11 shared texture (hardware decode).
++    SharedD3d11(Arc<dyn SharedD3d11Nv12>),
++    /// Plain NV12 bytes in memory.
++    Cpu(Arc<dyn AsRef<[u8]> + Send + Sync>),
++}
++
++/// How the YUV planes are to be converted (the shader's colour parameters).
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub struct Nv12Colour {
++    pub bt709: bool,
++    pub full_range: bool,
++    pub chroma_centred: bool,
++}
++
++/// One NV12 picture for the renderer.
++pub struct Nv12Frame {
++    pub surface: u64,
++    pub generation: u64,
++    pub width: u32,
++    pub height: u32,
++    pub source: Nv12Source,
++    pub colour: Nv12Colour,
++}
++
++impl Nv12Frame {
++    /// A fresh surface id, so cached textures for an old id are not reused.
++    pub fn new_surface() -> u64 {
++        static NEXT: AtomicU64 = AtomicU64::new(1);
++        NEXT.fetch_add(1, Ordering::Relaxed)
++    }
++
++    /// Bytes of one NV12 frame: a full Y plane and quarter-size interleaved chroma.
++    pub fn len(width: u32, height: u32) -> usize {
++        (width as usize * height as usize * 3) / 2
++    }
++
++    /// Whether the GPU path accepts the frame (even dimensions, as every hardware decode is).
++    pub fn is_valid(&self) -> bool {
++        self.width > 0
++            && self.height > 0
++            && self.width.is_multiple_of(2)
++            && self.height.is_multiple_of(2)
++    }
++}
+diff --git a/crates/gpui/src/platform.rs b/crates/gpui/src/platform.rs
+index c4ba046..860ca87 100644
+--- a/crates/gpui/src/platform.rs
++++ b/crates/gpui/src/platform.rs
+@@ -3535,6 +3535,16 @@ impl Image {
+     }
+ 
+     /// Convert the clipboard image to an `ImageData` object.
++    /// Decodes the image, at most `max_side` pixels along its longest edge. This revision has no decode cap, so the
++    /// image is decoded at full size.
++    pub fn to_image_data_max_side(
++        &self,
++        svg_renderer: SvgRenderer,
++        _max_side: u32,
++    ) -> Result<Arc<RenderImage>> {
++        self.to_image_data(svg_renderer)
++    }
++
+     pub fn to_image_data(&self, svg_renderer: SvgRenderer) -> Result<Arc<RenderImage>> {
+         let frames = match self.format {
+             ImageFormat::Gif => decode_gif_image(&self.bytes)?,
+diff --git a/crates/gpui/src/text_system.rs b/crates/gpui/src/text_system.rs
+index 1eea420..1dcc85a 100644
+--- a/crates/gpui/src/text_system.rs
++++ b/crates/gpui/src/text_system.rs
+@@ -298,6 +298,15 @@ impl TextSystem {
+     ///
+     /// Cached font resolution and line layouts are invalidated after installation.
+     /// Layouts already in progress may complete against the previous font set.
++    /// Registers the faces in `paths` (the call shape newer GPUI offers; this revision reads them first).
++    pub fn add_font_files(&self, paths: Vec<std::path::PathBuf>) -> Result<()> {
++        let mut fonts = Vec::with_capacity(paths.len());
++        for path in paths {
++            fonts.push(Cow::Owned(std::fs::read(&path)?));
++        }
++        self.add_fonts(fonts)
++    }
++
+     pub fn add_fonts(&self, fonts: Vec<Cow<'static, [u8]>>) -> Result<()> {
+         self.platform_text_system.add_fonts(fonts)?;
+         self.font_ids_by_font.write().clear();
+diff --git a/crates/gpui/src/window.rs b/crates/gpui/src/window.rs
+index a3c96da..a088528 100644
+--- a/crates/gpui/src/window.rs
++++ b/crates/gpui/src/window.rs
+@@ -6349,6 +6349,38 @@ impl Window {
+     }
+ 
+     /// Removes an image from the sprite atlas.
++    /// The adapter LUID of the window's GPU. This revision's window does not expose it; NV12 capture
++    /// (the only caller) is disabled, so zero is never used as a real adapter id.
++    pub fn gpu_adapter_luid(&self) -> Option<u64> {
++        None
++    }
++
++    /// Marks the window occluded so animations and memory trims can pause. This revision's window
++    /// has no occlusion state to set; the platform's own visibility tracking is unchanged.
++    pub fn set_occluded(&self, _occluded: bool) {}
++
++    /// Releases the swap chain of a hidden window. This revision keeps one surface per window and
++    /// has nothing to release separately.
++    pub fn release_hidden_swap_chain(&self) {}
++
++    /// Shows an NV12 picture without a redraw. This GPUI has no NV12 surface support, so the
++    /// picture is refused and the caller keeps its CPU BGRA frame.
++    pub fn present_nv12(&self, _frame: Arc<crate::Nv12Frame>) -> bool {
++        false
++    }
++
++    /// Draws an NV12 picture inside `bounds`. No-op without NV12 surface support.
++    pub fn paint_nv12_rounded(
++        &self,
++        _bounds: Bounds<Pixels>,
++        _radius: Pixels,
++        _frame: Arc<crate::Nv12Frame>,
++    ) {
++    }
++
++    /// Releases the textures cached for an NV12 surface id. No-op without NV12 surface support.
++    pub fn drop_nv12_surface(&self, _surface: u64) {}
++
+     pub fn drop_image(&mut self, data: Arc<RenderImage>) -> Result<()> {
+         let fits = self.image_fits.remove(&data.id).unwrap_or_default();
+         for frame_index in 0..data.frame_count() {
