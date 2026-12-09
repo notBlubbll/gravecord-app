@@ -134,7 +134,8 @@
             legacyProbe = fetch("./instance.json", { cache: "no-store" })
               .then((response) => (response.ok ? response.json() : {}))
               .then((value) => {
-                legacy2fa = value.legacy !== false;
+                // Missing file, bad JSON or a missing flag all mean the legacy shape.
+                legacy2fa = !(value && value.legacy === false);
                 return legacy2fa;
               })
               .catch(() => true);
@@ -215,13 +216,18 @@
 
         const openMfa = (body) => {
           const nested = body.mfa && typeof body.mfa === "object" ? body.mfa : {};
+          const on = (value) => value === true || value === "true" || value === 1 || value === "1";
+          const challenge = typeof body.webauthn === "string" && body.webauthn
+            ? body.webauthn
+            : typeof nested.webauthn === "string" && nested.webauthn ? nested.webauthn : null;
           const flags = {
-            webauthn: typeof body.webauthn === "string" && body.webauthn ? body.webauthn : null,
-            totp: body.totp === true || body.totp === "true" || nested.totp === true,
-            backup: body.backup === true || body.backup === "true" || nested.backup === true,
-            sms: body.sms === true || body.sms === "true" || nested.sms === true,
+            webauthn: challenge,
+            totp: on(body.totp) || on(nested.totp),
+            backup: on(body.backup) || on(nested.backup),
+            sms: on(body.sms) || on(nested.sms),
           };
-          const listed = body.mfa_methods || body.methods || nested.mfa_methods || nested.methods || [];
+          const listed = body.mfa_methods || body.methods || nested.mfa_methods || nested.methods
+            || (Array.isArray(body.mfa) ? body.mfa : []);
           if (Array.isArray(listed)) {
             for (const entry of listed) {
               const type = typeof entry === "string" ? entry : entry && (entry.type || entry.method);
@@ -257,7 +263,7 @@
         };
 
         // One box per character: typing advances, Backspace walks back, arrows move,
-        // a pasted code is distributed across the boxes and Enter submits.
+        // a pasted or autofilled code is distributed across the boxes and Enter submits.
         const otpValue = () => Array.from(document.querySelectorAll("#mfa-body .mfa-otp input"))
           .map((box) => box.value).join("");
 
@@ -265,25 +271,47 @@
           const group = document.createElement("div");
           group.className = "mfa-otp";
           const boxes = [];
+          // TOTP/SMS codes are digits; a backup code may also hold letters, so only the
+          // separators a copied code carries are stripped.
+          const clean = (value) => String(value || "").replace(/[\s-]/g, "");
+          const fill = (start, text) => {
+            let at = start;
+            for (const char of text) {
+              if (at >= length) break;
+              boxes[at].value = char;
+              at++;
+            }
+            const next = boxes[Math.min(at, length - 1)];
+            if (next) { next.focus(); next.select(); }
+            return at;
+          };
           for (let i = 0; i < length; i++) {
             const box = document.createElement("input");
             box.type = "text";
             box.inputMode = "numeric";
-            box.maxLength = 1;
+            // Deliberately no maxlength=1: Chrome/Android autofill and IMEs deliver the whole
+            // code to one box, and maxlength would silently drop everything after the first
+            // character before the input handler could distribute it.
             box.autocomplete = i === 0 ? "one-time-code" : "off";
             box.setAttribute("aria-label", `Code character ${i + 1}`);
             boxes.push(box);
             group.appendChild(box);
             box.addEventListener("focus", () => box.select());
             box.addEventListener("input", () => {
-              box.value = box.value.slice(-1);
-              if (box.value && i < length - 1) boxes[i + 1].focus();
+              const text = clean(box.value);
+              box.value = "";
+              if (!text) return;
+              // A whole code autofilled into the first box is spread over all boxes; a
+              // single box otherwise keeps the newest character (the browser may report the
+              // old value plus the typed one when nothing was selected).
+              if (i === 0 && text.length > 1) fill(0, text);
+              else fill(i, text.slice(-1));
             });
             box.addEventListener("keydown", (event) => {
               if (event.key === "Backspace") {
-                if (!box.value && i > 0) { boxes[i - 1].value = ""; boxes[i - 1].focus(); }
-                else box.value = "";
                 event.preventDefault();
+                if (box.value) box.value = "";
+                else if (i > 0) { boxes[i - 1].value = ""; boxes[i - 1].focus(); }
               } else if (event.key === "ArrowLeft" && i > 0) {
                 boxes[i - 1].focus(); event.preventDefault();
               } else if (event.key === "ArrowRight" && i < length - 1) {
@@ -294,14 +322,11 @@
             });
             box.addEventListener("paste", (event) => {
               event.preventDefault();
-              const text = ((event.clipboardData && event.clipboardData.getData("text")) || "").replace(/[\s-]/g, "");
-              let at = i;
-              for (const char of text) {
-                if (at >= length) break;
-                boxes[at].value = char;
-                at++;
-              }
-              boxes[Math.min(at, length - 1)].focus();
+              const text = clean(event.clipboardData && event.clipboardData.getData("text"));
+              if (!text) return;
+              // A whole code pasted on a later box still fills from the start; a short
+              // fragment fills from the box it was pasted on.
+              fill(text.length > length - i ? 0 : i, text);
             });
           }
           return group;
@@ -462,10 +487,15 @@
           // /auth/mfa/totp; modern Discord also wants login_source / gift_code_sku_id /
           // login_instance_id. Try the legacy shape first, retry the modern one only when
           // the server rejects it over a field (not over a wrong code).
+          // A wrong code is `{code: 60008, message: "Invalid two-factor code"}`: it must
+          // keep that error, never fall through to the other payload shape. Only an answer
+          // naming a payload field (or a generic form-body rejection) is a shape problem.
+          const payloadFields = ["login_source", "gift_code_sku_id", "login_instance_id"];
           const namesField = (body) => {
             const keys = Object.keys((body && body.errors) || {});
+            if (keys.some((key) => payloadFields.includes(key))) return true;
             const text = [body && body.message, ...keys].filter(Boolean).join(" ");
-            return /unknown|missing|required|field|login_instance_id|login_source|gift_code/i.test(text);
+            return /unknown field|missing field|required field|field is required|invalid form body/i.test(text);
           };
           try {
             const modern = {
