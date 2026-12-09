@@ -1,0 +1,31 @@
+[package]
+name = "spacebar-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Minimal Spacebar client core for Android: a cdylib with a C ABI and one JNI entry point"
+
+[lib]
+name = "spacebar_core"
+# cdylib is what Android loads; rlib keeps `cargo check`/`cargo test` working on the host.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The workspace's protocol crate: pure std + portable crates (windows-sys is cfg(windows)-only,
+# web-time is cfg(wasm32)-only), so it is the natural Android-portable base.
+dc-proto = { path = "../../gravecord/crates/dc-proto" }
+# JNI glue. `default-features = false` drops the optional JVM-invocation support; we only
+# need the types for an exported native method.
+jni = { version = "0.21", default-features = false }
+# Opt-in: the Flux stores are a much larger graph (ICU4X via dc-intl). Enable with
+# `--features state` once the app needs them.
+dc-state = { path = "../../gravecord/crates/dc-state", optional = true }
+
+[features]
+default = []
+state = ["dep:dc-state"]
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = "symbols"

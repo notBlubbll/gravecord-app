@@ -14,11 +14,12 @@ wasm-specific ones.
 > **Live web demo:** <https://notblubbll.github.io/gravecord-app/> — the real client compiled
 > to WebAssembly, running against `rory.server.spacebar.chat`.
 
-## Two targets, one fork
+## Three targets, one fork
 
 ```
 desktop/   the Windows client: build workflow + the fork's desktop-side changes
 web/       the wasm web client (GPUI on wasm) + the framework demo
+android/   the Rust Spacebar core (cdylib) + a minimal Gradle APK that loads it
 patches/   the fork's diff against gravecord, the pinned Zed patches, and rebrand/ (JSON profiles)
 scripts/   vendor setup for the pinned GPUI checkout
 ```
@@ -81,6 +82,21 @@ The page lives in `pages/`; `scripts/publish-pages.ps1 -Publish` rebuilds it fro
 wasm, mirrors the asset-proxy cache, and force-pushes a single `pages` branch, so the wasm never
 enters `master`'s history. A small service worker gives the demo its own CDN cache namespace
 (`_cb=pages`) because the instance's CDN caches media without `Vary: Origin`.
+
+## Android
+
+`android/` holds the Rust `spacebar-core` cdylib (dc-proto, optional dc-state) and a minimal
+Gradle app that loads it. The native core builds with cargo-ndk against the NDK, then Gradle
+packages it into a debug APK:
+
+```bat
+android\build.ps1
+android\apk\gradlew.bat assembleDebug
+```
+
+`build.ps1` auto-detects the NDK and writes `jniLibs/arm64-v8a/libspacebar_core.so`; the Gradle
+8.13 app needs JDK 21 (`JAVA_HOME`), not 25. The APK lands in `android/apk-out/` with the `.so`
+packaged for arm64-v8a. See `android/README.md` for the SDK/NDK setup.
 
 ## Verified (2026-12-09)
 

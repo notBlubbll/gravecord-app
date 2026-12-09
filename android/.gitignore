@@ -1,0 +1,12 @@
+# Rust build output
+/target
+*.log
+
+# native library produced by build.ps1 (rebuild it, do not commit it)
+/apk/src/main/jniLibs/**/*.so
+
+# Gradle / Android build output
+/apk/.gradle/
+/apk/build/
+/apk/local.properties
+/apk-out/
