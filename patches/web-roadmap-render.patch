@@ -1,0 +1,2124 @@
+diff --git a/crates/gpui_web/src/canvas_text.rs b/crates/gpui_web/src/canvas_text.rs
+index 6b3e3b3e2b..d7b54cc87b 100644
+--- a/crates/gpui_web/src/canvas_text.rs
++++ b/crates/gpui_web/src/canvas_text.rs
+@@ -23,6 +23,14 @@ pub(crate) struct CanvasTextMetrics {
+ struct TextCanvas {
+     canvas: OffscreenCanvas,
+     context: OffscreenCanvasRenderingContext2d,
++    /// The CSS font last applied to the 2D context, or `None` when the rest of
++    /// the context's text state is unknown. Assigning a canvas's width or
++    /// height reallocates the backing store and resets every 2D state value,
++    /// so any resize invalidates the cache; otherwise the state persists
++    /// across calls and consecutive glyphs sharing a font skip the per-glyph
++    /// state setup (each assignment crosses the wasm/JS boundary and, for
++    /// `font`, re-parses a CSS font string).
++    configured_font: Option<String>,
+ }
+ 
+ impl TextCanvas {
+@@ -44,11 +52,18 @@ impl TextCanvas {
+             .context("OffscreenCanvas 2D text rendering is unavailable")?
+             .dyn_into::<OffscreenCanvasRenderingContext2d>()
+             .map_err(|error| anyhow!("unexpected OffscreenCanvas 2D context: {error:?}"))?;
+-        Ok(Self { canvas, context })
++        Ok(Self {
++            canvas,
++            context,
++            configured_font: None,
++        })
+     }
+ 
+-    fn configure(&self, css_font: &str) -> Result<()> {
++    fn ensure_configured(&mut self, css_font: &str) -> Result<()> {
+         ensure!(!css_font.trim().is_empty(), "Canvas text font is empty");
++        if self.configured_font.as_deref() == Some(css_font) {
++            return Ok(());
++        }
+         // An invalid CSS font assignment is ignored by Canvas. Reset first so
+         // it cannot accidentally inherit the preceding request's font.
+         self.context.set_font("10px sans-serif");
+@@ -64,6 +79,7 @@ impl TextCanvas {
+         )
+         .map_err(|error| anyhow!("setting Canvas text direction: {error:?}"))?;
+         ensure!(assigned, "Canvas text direction could not be set");
++        self.configured_font = Some(css_font.to_owned());
+         Ok(())
+     }
+ }
+@@ -86,7 +102,7 @@ fn with_canvas<T>(operation: impl FnOnce(&mut TextCanvas) -> Result<T>) -> Resul
+ 
+ pub(crate) fn measure(text: &str, css_font: &str) -> Result<CanvasTextMetrics> {
+     with_canvas(|canvas| {
+-        canvas.configure(css_font)?;
++        canvas.ensure_configured(css_font)?;
+         let metrics = canvas
+             .context
+             .measure_text(text)
+@@ -153,11 +169,13 @@ pub(crate) fn rasterize(
+         // The live canvas stays within MAX_RASTER_PIXELS because every raster is.
+         if width > canvas.canvas.width() {
+             canvas.canvas.set_width(width);
++            canvas.configured_font = None;
+         }
+         if height > canvas.canvas.height() {
+             canvas.canvas.set_height(height);
++            canvas.configured_font = None;
+         }
+-        canvas.configure(css_font)?;
++        canvas.ensure_configured(css_font)?;
+         canvas
+             .context
+             .clear_rect(0.0, 0.0, f64::from(width), f64::from(height));
+diff --git a/crates/gpui_wgpu/src/shaders_damage.wgsl b/crates/gpui_wgpu/src/shaders_damage.wgsl
+new file mode 100644
+index 0000000000..cc0409b0e2
+--- /dev/null
++++ b/crates/gpui_wgpu/src/shaders_damage.wgsl
+@@ -0,0 +1,63 @@
++// Damage-tracking passes for partial redraw (see wgpu_renderer.rs).
++//
++// Kept in a standalone module so the blit and clear pipelines do not recompile
++// the full scene shader module. Both entry pairs work on WebGPU and WebGL2
++// (wgpu-gles): plain sampler passes and constant-output draws, no storage
++// buffers.
++
++// --- content-texture blit --- //
++
++struct BlitVarying {
++    @builtin(position) position: vec4<f32>,
++    @location(0) uv: vec2<f32>,
++}
++
++@group(3) @binding(0) var t_blit_content: texture_2d<f32>;
++@group(3) @binding(1) var s_blit_content: sampler;
++
++@vertex
++fn vs_blit(@builtin(vertex_index) vertex_id: u32) -> BlitVarying {
++    // Oversized triangle covering the whole clip space. The scene renderer maps
++    // device pixel (0, 0) — top-left — to NDC (-1, 1), and texture coordinate
++    // (0, 0) is the first texel in storage order, so NDC (-1, 1) maps to UV
++    // (0, 0) with no flip on either axis.
++    var positions = array<vec2<f32>, 3>(
++        vec2<f32>(-1.0, 1.0),
++        vec2<f32>(3.0, 1.0),
++        vec2<f32>(-1.0, -3.0),
++    );
++    var uvs = array<vec2<f32>, 3>(
++        vec2<f32>(0.0, 0.0),
++        vec2<f32>(2.0, 0.0),
++        vec2<f32>(0.0, 2.0),
++    );
++
++    var out = BlitVarying();
++    out.position = vec4<f32>(positions[vertex_id], 0.0, 1.0);
++    out.uv = uvs[vertex_id];
++    return out;
++}
++
++@fragment
++fn fs_blit(input: BlitVarying) -> @location(0) vec4<f32> {
++    // The content texture is already fully composited, so the blit copies it
++    // without blending. Nearest sampling at 1:1 size is an exact texel copy.
++    return textureSample(t_blit_content, s_blit_content, input.uv);
++}
++
++// --- partial-frame damage clear --- //
++
++@vertex
++fn vs_damage_clear(@builtin(vertex_index) vertex_id: u32) -> @builtin(position) vec4<f32> {
++    var positions = array<vec2<f32>, 3>(
++        vec2<f32>(-1.0, -1.0),
++        vec2<f32>(3.0, -1.0),
++        vec2<f32>(-1.0, 3.0),
++    );
++    return vec4<f32>(positions[vertex_id], 0.0, 1.0);
++}
++
++@fragment
++fn fs_damage_clear() -> @location(0) vec4<f32> {
++    return vec4<f32>(0.0);
++}
+\ No newline at end of file
+diff --git a/crates/gpui_wgpu/src/wgpu_atlas.rs b/crates/gpui_wgpu/src/wgpu_atlas.rs
+index 7c8184240a..2a94abf039 100644
+--- a/crates/gpui_wgpu/src/wgpu_atlas.rs
++++ b/crates/gpui_wgpu/src/wgpu_atlas.rs
+@@ -1,4 +1,5 @@
+ use anyhow::{Context as _, Result};
++use collections::FxHashMap;
+ use etagere::{BucketedAtlasAllocator, size2};
+ use gpui::{
+     AtlasBackend, AtlasKey, AtlasState, AtlasTextureId, AtlasTextureKind, AtlasTextureList,
+@@ -265,37 +266,195 @@ impl WgpuAtlasTextures {
+     }
+ 
+     fn flush_uploads(&mut self) {
+-        for upload in self.pending_uploads.drain(..) {
+-            let Some(texture) = self.storage.get(upload.id) else {
++        // Group the pending uploads by texture, preserving insertion order
++        // within each group, then write each texture's uploads as a handful of
++        // coalesced rectangles instead of one call per tile.
++        let pending = std::mem::take(&mut self.pending_uploads);
++        let mut groups: FxHashMap<AtlasTextureId, Vec<&PendingUpload>> = FxHashMap::default();
++        for upload in &pending {
++            groups.entry(upload.id).or_default().push(upload);
++        }
++
++        for (id, uploads) in groups {
++            let Some(texture) = self.storage.get(id) else {
+                 continue;
+             };
+-            let bytes_per_pixel = texture.bytes_per_pixel();
+-
+-            self.queue.write_texture(
+-                wgpu::TexelCopyTextureInfo {
+-                    texture: &texture.texture,
+-                    mip_level: 0,
+-                    origin: wgpu::Origin3d {
+-                        x: upload.bounds.origin.x.0 as u32,
+-                        y: upload.bounds.origin.y.0 as u32,
+-                        z: 0,
++            let bytes_per_pixel = u32::from(texture.bytes_per_pixel());
++            for upload in coalesce_uploads(&uploads, bytes_per_pixel) {
++                self.queue.write_texture(
++                    wgpu::TexelCopyTextureInfo {
++                        texture: &texture.texture,
++                        mip_level: 0,
++                        origin: wgpu::Origin3d {
++                            x: upload.bounds.origin.x.0 as u32,
++                            y: upload.bounds.origin.y.0 as u32,
++                            z: 0,
++                        },
++                        aspect: wgpu::TextureAspect::All,
+                     },
+-                    aspect: wgpu::TextureAspect::All,
+-                },
+-                &upload.data,
+-                wgpu::TexelCopyBufferLayout {
+-                    offset: 0,
+-                    bytes_per_row: Some(upload.bounds.size.width.0 as u32 * bytes_per_pixel as u32),
+-                    rows_per_image: None,
++                    &upload.data,
++                    wgpu::TexelCopyBufferLayout {
++                        offset: 0,
++                        bytes_per_row: Some(upload.bytes_per_row),
++                        rows_per_image: None,
++                    },
++                    wgpu::Extent3d {
++                        width: upload.bounds.size.width.0 as u32,
++                        height: upload.bounds.size.height.0 as u32,
++                        depth_or_array_layers: 1,
++                    },
++                );
++            }
++        }
++    }
++}
++
++/// One upload rectangle merged from one or more pending uploads.
++struct CoalescedUpload {
++    bounds: Bounds<DevicePixels>,
++    bytes_per_row: u32,
++    data: Vec<u8>,
++}
++
++/// Merge edge-adjacent uploads into rectangles so each rectangle costs a
++/// single `write_texture` call. Only uploads that tile a rectangle exactly
++/// (shared edges, no gaps) are merged: the merged region's rows are the
++/// concatenation of its uploads' rows, and the write must never touch a pixel
++/// outside the merged uploads — a gap pixel belongs to some other live tile.
++/// The etagere shelf allocator places consecutive same-size allocations (the
++/// glyph rasters of one font run) next to each other, so cold-start frames
++/// typically coalesce into a handful of writes per texture instead of one per
++/// tile. Uploads with malformed data lengths are skipped with a warning
++/// instead of corrupting their merged neighbors.
++fn coalesce_uploads(uploads: &[&PendingUpload], bytes_per_pixel: u32) -> Vec<CoalescedUpload> {
++    let active: Vec<&PendingUpload> = uploads
++        .iter()
++        .copied()
++        .filter(|upload| {
++            if upload.bounds.size.width.0 <= 0 || upload.bounds.size.height.0 <= 0 {
++                return false;
++            }
++            let expected = upload.bounds.size.width.0 as usize
++                * bytes_per_pixel as usize
++                * upload.bounds.size.height.0 as usize;
++            if upload.data.len() < expected {
++                // Unreachable given the insert() invariants, but dropping the
++                // upload is safer than writing a zero-filled rectangle over its
++                // (possibly live) tile region.
++                log::warn!(
++                    "skipping atlas upload with {} data bytes, expected {expected}",
++                    upload.data.len()
++                );
++                return false;
++            }
++            true
++        })
++        .collect();
++
++    // Origin -> index, for O(1) adjacency lookups. Duplicate origins can only
++    // arise when a tile is deallocated and reallocated before its predecessor's
++    // upload has flushed; the later upload wins, matching the previous
++    // last-write-wins behavior (uploads are written in insertion order).
++    let mut origins: FxHashMap<(i32, i32), usize> = FxHashMap::default();
++    for (index, upload) in active.iter().enumerate() {
++        origins.insert(
++            (upload.bounds.origin.x.0, upload.bounds.origin.y.0),
++            index,
++        );
++    }
++
++    let mut consumed = vec![false; active.len()];
++    let mut coalesced = Vec::new();
++    for (seed, first) in active.iter().enumerate() {
++        if consumed[seed] {
++            continue;
++        }
++        consumed[seed] = true;
++        let mut group = vec![*first];
++        let origin_x = first.bounds.origin.x.0;
++        let origin_y = first.bounds.origin.y.0;
++        let mut edge_x = origin_x + first.bounds.size.width.0;
++        let mut edge_y = origin_y + first.bounds.size.height.0;
++
++        // Grow the rectangle over uploads that share an edge exactly.
++        loop {
++            let mut grew = false;
++            // Right: same vertical span, immediately to the right.
++            if let Some(&next) = origins.get(&(edge_x, origin_y)) {
++                let candidate = active[next];
++                if !consumed[next]
++                    && candidate.bounds.origin.y.0 == origin_y
++                    && candidate.bounds.origin.y.0 + candidate.bounds.size.height.0 == edge_y
++                {
++                    consumed[next] = true;
++                    group.push(candidate);
++                    edge_x = candidate.bounds.origin.x.0 + candidate.bounds.size.width.0;
++                    grew = true;
++                }
++            }
++            // Down: same horizontal span, immediately below.
++            if !grew {
++                if let Some(&next) = origins.get(&(origin_x, edge_y)) {
++                    let candidate = active[next];
++                    if !consumed[next]
++                        && candidate.bounds.origin.x.0 == origin_x
++                        && candidate.bounds.origin.x.0 + candidate.bounds.size.width.0 == edge_x
++                    {
++                        consumed[next] = true;
++                        group.push(candidate);
++                        edge_y = candidate.bounds.origin.y.0 + candidate.bounds.size.height.0;
++                        grew = true;
++                    }
++                }
++            }
++            if !grew {
++                break;
++            }
++        }
++
++        let width = edge_x - origin_x;
++        let height = edge_y - origin_y;
++        // Widths are bounded by the maximum texture dimension, so the row
++        // stride and total size cannot overflow u32/usize here.
++        let bytes_per_row = width as u32 * bytes_per_pixel;
++        let mut data =
++            vec![0u8; width as usize * bytes_per_pixel as usize * height as usize];
++        for upload in &group {
++            let upload_row_bytes = upload.bounds.size.width.0 as usize * bytes_per_pixel as usize;
++            let expected = upload_row_bytes * upload.bounds.size.height.0 as usize;
++            let Some(source) = upload.data.get(..expected) else {
++                log::warn!(
++                    "skipping atlas upload with {} data bytes, expected {expected}",
++                    upload.data.len()
++                );
++                continue;
++            };
++            let column = (upload.bounds.origin.x.0 - origin_x) as usize * bytes_per_pixel as usize;
++            for row in 0..upload.bounds.size.height.0 as usize {
++                let source_row =
++                    &source[row * upload_row_bytes..(row + 1) * upload_row_bytes];
++                let row_start = ((upload.bounds.origin.y.0 - origin_y) as usize + row)
++                    * bytes_per_row as usize
++                    + column;
++                data[row_start..row_start + source_row.len()].copy_from_slice(source_row);
++            }
++        }
++        coalesced.push(CoalescedUpload {
++            bounds: Bounds {
++                origin: Point {
++                    x: DevicePixels(origin_x),
++                    y: DevicePixels(origin_y),
+                 },
+-                wgpu::Extent3d {
+-                    width: upload.bounds.size.width.0 as u32,
+-                    height: upload.bounds.size.height.0 as u32,
+-                    depth_or_array_layers: 1,
++                size: Size {
++                    width: DevicePixels(width),
++                    height: DevicePixels(height),
+                 },
+-            );
+-        }
++            },
++            bytes_per_row,
++            data,
++        });
+     }
++    coalesced
+ }
+ 
+ #[derive(Default)]
+@@ -568,4 +727,113 @@ mod tests {
+             vec![0x30, 0x20, 0x10, 0x40, 0xCC, 0xBB, 0xAA, 0xDD]
+         );
+     }
++
++    fn test_upload(
++        x: i32,
++        y: i32,
++        width: i32,
++        height: i32,
++        fill: u8,
++    ) -> PendingUpload {
++        PendingUpload {
++            id: AtlasTextureId {
++                index: 0,
++                kind: AtlasTextureKind::Monochrome,
++            },
++            bounds: Bounds {
++                origin: Point {
++                    x: DevicePixels(x),
++                    y: DevicePixels(y),
++                },
++                size: Size {
++                    width: DevicePixels(width),
++                    height: DevicePixels(height),
++                },
++            },
++            data: vec![fill; (width * height) as usize],
++        }
++    }
++
++    #[test]
++    fn coalesce_merges_edge_adjacent_uploads_into_one_rectangle() {
++        let uploads = vec![
++            test_upload(0, 0, 10, 10, 1),
++            // Right-adjacent with the same vertical span.
++            test_upload(10, 0, 10, 10, 2),
++            // Below the first column with the same horizontal span.
++            test_upload(0, 10, 10, 10, 3),
++            // Detached: must stay its own rectangle.
++            test_upload(50, 50, 5, 5, 4),
++        ];
++        let references: Vec<&PendingUpload> = uploads.iter().collect();
++        let result = coalesce_uploads(&references, 1);
++        assert_eq!(result.len(), 2);
++
++        let merged = &result[0];
++        assert_eq!(merged.bounds.origin.x.0, 0);
++        assert_eq!(merged.bounds.origin.y.0, 0);
++        assert_eq!(merged.bounds.size.width.0, 20);
++        assert_eq!(merged.bounds.size.height.0, 20);
++        assert_eq!(merged.bytes_per_row, 20);
++        assert_eq!(merged.data.len(), 400);
++        // Each source upload's pixels land at their merged-rectangle offset.
++        assert_eq!(merged.data[5 * 20 + 5], 1);
++        assert_eq!(merged.data[5 * 20 + 15], 2);
++        assert_eq!(merged.data[15 * 20 + 5], 3);
++
++        let detached = &result[1];
++        assert_eq!(detached.bounds.origin.x.0, 50);
++        assert_eq!(detached.bounds.origin.y.0, 50);
++        assert_eq!(detached.bytes_per_row, 5);
++        assert_eq!(detached.data.len(), 25);
++    }
++
++    #[test]
++    fn coalesce_keeps_gapped_and_mismatched_uploads_separate() {
++        let uploads = vec![
++            test_upload(0, 0, 10, 10, 1),
++            // Same row but a one-pixel gap: merging would clobber the gap.
++            test_upload(11, 0, 10, 10, 2),
++            // Below the first but wider: vertical merge requires equal width.
++            test_upload(0, 10, 20, 10, 3),
++        ];
++        let references: Vec<&PendingUpload> = uploads.iter().collect();
++        let result = coalesce_uploads(&references, 1);
++        assert_eq!(result.len(), 3);
++        for (upload, rectangle) in uploads.iter().zip(&result) {
++            assert_eq!(upload.bounds.origin.x.0, rectangle.bounds.origin.x.0);
++            assert_eq!(upload.bounds.origin.y.0, rectangle.bounds.origin.y.0);
++            assert_eq!(upload.bounds.size.width.0, rectangle.bounds.size.width.0);
++            assert_eq!(upload.bounds.size.height.0, rectangle.bounds.size.height.0);
++            assert_eq!(upload.data, rectangle.data);
++        }
++    }
++
++    #[test]
++    fn coalesce_later_upload_wins_on_duplicate_origins() {
++        // A tile deallocated and reallocated before flush can leave two
++        // uploads at the same origin; the later one must be written last.
++        let uploads = vec![test_upload(0, 0, 10, 10, 1), test_upload(0, 0, 10, 10, 2)];
++        let references: Vec<&PendingUpload> = uploads.iter().collect();
++        let result = coalesce_uploads(&references, 1);
++        assert_eq!(result.len(), 2);
++        assert_eq!(result[0].data, vec![1; 100]);
++        assert_eq!(result[1].data, vec![2; 100]);
++    }
++
++    #[test]
++    fn coalesce_skips_zero_sized_and_malformed_uploads() {
++        let mut malformed = test_upload(0, 0, 10, 10, 7);
++        malformed.data.truncate(50);
++        let uploads = vec![
++            test_upload(0, 0, 0, 10, 1),
++            malformed,
++            test_upload(20, 0, 10, 10, 3),
++        ];
++        let references: Vec<&PendingUpload> = uploads.iter().collect();
++        let result = coalesce_uploads(&references, 1);
++        assert_eq!(result.len(), 1);
++        assert_eq!(result[0].bounds.origin.x.0, 20);
++        assert_eq!(result[0].data, vec![3; 100]);
++    }
+ }
+diff --git a/crates/gpui_wgpu/src/wgpu_renderer.rs b/crates/gpui_wgpu/src/wgpu_renderer.rs
+index ce3a553c35..6824a0d501 100644
+--- a/crates/gpui_wgpu/src/wgpu_renderer.rs
++++ b/crates/gpui_wgpu/src/wgpu_renderer.rs
+@@ -3,8 +3,9 @@ use anyhow::{Context as _, Result};
+ use bytemuck::{Pod, Zeroable};
+ use collections::FxHashMap;
+ use gpui::{
+-    AtlasTextureId, Background, Bounds, DevicePixels, GpuSpecs, Path, Point, PrimitiveBatch,
+-    ScaledPixels, Scene, Size, get_gamma_correction_ratios,
++    AtlasTextureId, AtlasTile, Background, Bounds, DevicePixels, GpuSpecs, Hsla, MonochromeSprite,
++    Path, Point, PolychromeSprite, PrimitiveBatch, Quad, ScaledPixels, Scene, Shadow, Size,
++    SubpixelSprite, TransformationMatrix, Underline, get_gamma_correction_ratios,
+ };
+ use log::warn;
+ #[cfg(not(target_family = "wasm"))]
+@@ -44,6 +45,16 @@ const SUBPIXEL_SHADERS: &str = concat!(
+     include_str!("shaders_subpixel.wgsl"),
+ );
+ 
++/// Damage-tracking passes (content-texture blit + partial-frame clear). A
++/// standalone module so those pipelines do not recompile the full scene shaders.
++const DAMAGE_SHADERS: &str = include_str!("shaders_damage.wgsl");
++
++/// Damage-tracked partial redraw is a web-only presentation strategy: the
++/// browser canvas backing store is not preserved across composites, so frames
++/// are composited into a persistent offscreen texture and blitted to the
++/// swapchain. Desktop renderers keep the direct-to-surface path unchanged.
++const DAMAGE_TRACKING: bool = cfg!(target_family = "wasm");
++
+ fn least_common_multiple(left: u64, right: u64) -> u64 {
+     let mut first = left;
+     let mut second = right;
+@@ -194,6 +205,12 @@ struct WgpuResources {
+     path_intermediate_view: Option<wgpu::TextureView>,
+     path_msaa_texture: Option<wgpu::Texture>,
+     path_msaa_view: Option<wgpu::TextureView>,
++    /// Persistent offscreen content texture that damage-tracked frames are
++    /// composited into before being blitted to the swapchain. Lazily created
++    /// at the surface size; dropped by [`invalidate_intermediate_textures`].
++    frame_texture: Option<wgpu::Texture>,
++    frame_texture_view: Option<wgpu::TextureView>,
++    blit_bind_group: Option<wgpu::BindGroup>,
+ }
+ 
+ struct CachedTextureBindGroup {
+@@ -207,6 +224,12 @@ impl WgpuResources {
+         self.path_intermediate_view = None;
+         self.path_msaa_texture = None;
+         self.path_msaa_view = None;
++        // The damage-tracking content texture and its blit binding are also
++        // lazily recreated on the next drawn frame; dropping them here keeps
++        // resize, GPU-error recovery, and surface replacement consistent.
++        self.frame_texture = None;
++        self.frame_texture_view = None;
++        self.blit_bind_group = None;
+     }
+ }
+ 
+@@ -225,6 +248,14 @@ struct WgpuRendererCore {
+     adapter_info: wgpu::AdapterInfo,
+     target_format: wgpu::TextureFormat,
+     max_texture_size: u32,
++    /// Nearest-neighbor sampler for the 1:1 content-texture blit; bilinear
++    /// sampling could blend neighboring texels at fractional fragment centers.
++    blit_sampler: wgpu::Sampler,
++    blit_pipeline: wgpu::RenderPipeline,
++    damage_clear_pipeline: wgpu::RenderPipeline,
++    /// Snapshot of the last rendered scene, used to diff the next scene into
++    /// damage rectangles. `None` forces a full redraw.
++    last_scene: Option<SceneSnapshot>,
+ }
+ 
+ /// GPU resources of a windowed renderer. A surface is only ever configured against the
+@@ -1063,12 +1094,18 @@ impl WgpuRenderer {
+         if let Some(ref texture) = resources.path_msaa_texture {
+             texture.destroy();
+         }
++        if let Some(ref texture) = resources.frame_texture {
++            texture.destroy();
++        }
+ 
+         // Invalidate intermediate textures - they will be lazily recreated
+         // in draw() after we confirm the surface is healthy. This avoids
+         // panics when the device/surface is in an invalid state during resize.
+         resources.invalidate_intermediate_textures();
+ 
++        // A resized surface cannot reuse the previous frame's content.
++        core.force_full_redraw();
++
+         if let RendererState::Ready { surface, core } = &self.state {
+             surface.configure(&core.resources.device, &self.surface_config);
+         }
+@@ -1096,6 +1133,9 @@ impl WgpuRenderer {
+         let Some(core) = self.core_mut() else {
+             return;
+         };
++        // The alpha mode change re-creates the pipelines with different blend
++        // state, so every pixel's composite may differ: redraw everything.
++        core.force_full_redraw();
+         let resources = &mut core.resources;
+         resources.pipelines = WgpuRendererCore::create_pipelines(
+             &resources.device,
+@@ -1181,6 +1221,9 @@ impl WgpuRenderer {
+                 core.resources.invalidate_intermediate_textures();
+                 self.atlas.clear();
+                 self.needs_redraw = true;
++                // The atlas was cleared: every cached tile is gone, so the
++                // scene snapshot can no longer predict any pixels.
++                core.force_full_redraw();
+                 self.failed_frame_count = 0;
+                 return false;
+             }
+@@ -1188,51 +1231,115 @@ impl WgpuRenderer {
+             self.failed_frame_count = 0;
+         }
+ 
+-        let frame = match surface.get_current_texture() {
+-            wgpu::CurrentSurfaceTexture::Success(frame) => frame,
+-            wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
+-                // Textures must be destroyed before the surface can be reconfigured.
+-                drop(frame);
+-                surface.configure(&core.resources.device, &self.surface_config);
+-                return false;
++        if DAMAGE_TRACKING {
++            // Damage-tracked presentation: diff the scene against the last
++            // rendered snapshot and skip the frame entirely when nothing
++            // visually changed. The browser re-composites the canvas's last
++            // presented frame, so skipping get_current_texture, rendering, and
++            // presenting is safe here.
++            if self.needs_redraw {
++                core.force_full_redraw();
++                self.needs_redraw = false;
+             }
+-            wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
+-                surface.configure(&core.resources.device, &self.surface_config);
+-                return false;
++            let damage = core.scene_damage(scene);
++            if matches!(damage, SceneDamage::Skip) {
++                return true;
+             }
+-            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
++
++            let frame = match surface.get_current_texture() {
++                wgpu::CurrentSurfaceTexture::Success(frame) => frame,
++                wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
++                    // Textures must be destroyed before the surface can be reconfigured.
++                    drop(frame);
++                    surface.configure(&core.resources.device, &self.surface_config);
++                    core.force_full_redraw();
++                    return false;
++                }
++                wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
++                    surface.configure(&core.resources.device, &self.surface_config);
++                    core.force_full_redraw();
++                    return false;
++                }
++                wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
++                    return false;
++                }
++                wgpu::CurrentSurfaceTexture::Validation => {
++                    self.last_surface_error = Some("Surface texture validation error".to_string());
++                    return false;
++                }
++            };
++
++            // The acquired texture is the authority on frame dimensions; the surface
++            // configuration is only a request.
++            let size = Size {
++                width: DevicePixels(frame.texture.width() as i32),
++                height: DevicePixels(frame.texture.height() as i32),
++            };
++            let frame_view = frame
++                .texture
++                .create_view(&wgpu::TextureViewDescriptor::default());
++            let premultiplied_alpha =
++                self.surface_config.alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied;
++            let damage_pass = damage
++                .damage_pass(size)
++                .unwrap_or(DamagePass::Full);
++            if let Err(error) =
++                core.render_frame_damage(scene, &frame_view, size, premultiplied_alpha, damage_pass)
++            {
++                log::error!("{error:#}");
+                 return false;
+             }
+-            wgpu::CurrentSurfaceTexture::Validation => {
+-                self.last_surface_error = Some("Surface texture validation error".to_string());
++
++            core.last_scene = Some(core.snapshot_scene(scene));
++            core.resources.queue.present(frame);
++            true
++        } else {
++            let frame = match surface.get_current_texture() {
++                wgpu::CurrentSurfaceTexture::Success(frame) => frame,
++                wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
++                    // Textures must be destroyed before the surface can be reconfigured.
++                    drop(frame);
++                    surface.configure(&core.resources.device, &self.surface_config);
++                    return false;
++                }
++                wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
++                    surface.configure(&core.resources.device, &self.surface_config);
++                    return false;
++                }
++                wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
++                    return false;
++                }
++                wgpu::CurrentSurfaceTexture::Validation => {
++                    self.last_surface_error = Some("Surface texture validation error".to_string());
++                    return false;
++                }
++            };
++
++            // The acquired texture is the authority on frame dimensions; the surface
++            // configuration is only a request.
++            let size = Size {
++                width: DevicePixels(frame.texture.width() as i32),
++                height: DevicePixels(frame.texture.height() as i32),
++            };
++            let frame_view = frame
++                .texture
++                .create_view(&wgpu::TextureViewDescriptor::default());
++            let premultiplied_alpha =
++                self.surface_config.alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied;
++            if let Err(error) = core.render_frame(
++                scene,
++                &frame_view,
++                size,
++                premultiplied_alpha,
++                wgpu::Color::TRANSPARENT,
++            ) {
++                log::error!("{error:#}");
+                 return false;
+             }
+-        };
+ 
+-        // The acquired texture is the authority on frame dimensions; the surface
+-        // configuration is only a request.
+-        let size = Size {
+-            width: DevicePixels(frame.texture.width() as i32),
+-            height: DevicePixels(frame.texture.height() as i32),
+-        };
+-        let frame_view = frame
+-            .texture
+-            .create_view(&wgpu::TextureViewDescriptor::default());
+-        let premultiplied_alpha =
+-            self.surface_config.alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied;
+-        if let Err(error) = core.render_frame(
+-            scene,
+-            &frame_view,
+-            size,
+-            premultiplied_alpha,
+-            wgpu::Color::TRANSPARENT,
+-        ) {
+-            log::error!("{error:#}");
+-            return false;
++            core.resources.queue.present(frame);
++            true
+         }
+-
+-        core.resources.queue.present(frame);
+-        true
+     }
+ }
+ 
+@@ -1265,6 +1372,80 @@ impl WgpuRendererCore {
+             min_filter: wgpu::FilterMode::Linear,
+             ..Default::default()
+         });
++        let damage_shader_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
++            label: Some("damage_shaders"),
++            source: wgpu::ShaderSource::Wgsl(DAMAGE_SHADERS.into()),
++        });
++        let blit_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
++            label: Some("blit_sampler"),
++            mag_filter: wgpu::FilterMode::Nearest,
++            min_filter: wgpu::FilterMode::Nearest,
++            ..Default::default()
++        });
++        // Group 3 carries the persistent content texture (reusing the sprite
++        // texture bind group layout: binding 0 = view, binding 1 = sampler);
++        // groups 0-2 are unused by the blit pass. Scoped so the closure's
++        // borrows end before `device` moves into `WgpuResources`.
++        let (blit_pipeline, damage_clear_pipeline) = {
++            let create_damage_pipeline = |name: &str,
++                                          bind_group_layouts: &[Option<&wgpu::BindGroupLayout>],
++                                          vs_entry: &str,
++                                          fs_entry: &str| {
++                let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
++                    label: Some(&format!("{name}_layout")),
++                    bind_group_layouts,
++                    immediate_size: 0,
++                });
++                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
++                    label: Some(name),
++                    layout: Some(&layout),
++                    vertex: wgpu::VertexState {
++                        module: &damage_shader_module,
++                        entry_point: Some(vs_entry),
++                        buffers: &[],
++                        compilation_options: wgpu::PipelineCompilationOptions::default(),
++                    },
++                    fragment: Some(wgpu::FragmentState {
++                        module: &damage_shader_module,
++                        entry_point: Some(fs_entry),
++                        targets: &[Some(wgpu::ColorTargetState {
++                            format: target_format,
++                            // The blit copies already-composited content and the
++                            // clear writes a constant; neither blends.
++                            blend: None,
++                            write_mask: wgpu::ColorWrites::ALL,
++                        })],
++                        compilation_options: wgpu::PipelineCompilationOptions::default(),
++                    }),
++                    primitive: wgpu::PrimitiveState {
++                        topology: wgpu::PrimitiveTopology::TriangleList,
++                        strip_index_format: None,
++                        front_face: wgpu::FrontFace::Ccw,
++                        cull_mode: None,
++                        polygon_mode: wgpu::PolygonMode::Fill,
++                        unclipped_depth: false,
++                        conservative: false,
++                    },
++                    depth_stencil: None,
++                    multisample: wgpu::MultisampleState {
++                        count: 1,
++                        mask: !0,
++                        alpha_to_coverage_enabled: false,
++                    },
++                    multiview_mask: None,
++                    cache: None,
++                })
++            };
++            let blit_pipeline = create_damage_pipeline(
++                "blit_pipeline",
++                &[None, None, None, Some(&bind_group_layouts.texture)],
++                "vs_blit",
++                "fs_blit",
++            );
++            let damage_clear_pipeline =
++                create_damage_pipeline("damage_clear_pipeline", &[], "vs_damage_clear", "fs_damage_clear");
++            (blit_pipeline, damage_clear_pipeline)
++        };
+         let uniform_alignment = device.limits().min_uniform_buffer_offset_alignment as u64;
+         let globals_size = std::mem::size_of::<GlobalParams>() as u64;
+         let gamma_size = std::mem::size_of::<GammaParams>() as u64;
+@@ -1377,6 +1558,9 @@ impl WgpuRendererCore {
+                 path_intermediate_view: None,
+                 path_msaa_texture: None,
+                 path_msaa_view: None,
++                frame_texture: None,
++                frame_texture_view: None,
++                blit_bind_group: None,
+             },
+             atlas,
+             path_globals_offset,
+@@ -1391,6 +1575,10 @@ impl WgpuRendererCore {
+             adapter_info: context.adapter.get_info(),
+             target_format,
+             max_texture_size,
++            blit_sampler,
++            blit_pipeline,
++            damage_clear_pipeline,
++            last_scene: None,
+         }
+     }
+ 
+@@ -1505,6 +1693,43 @@ impl WgpuRendererCore {
+         frame_view: &wgpu::TextureView,
+         clear_color: wgpu::Color,
+     ) -> Result<wgpu::SubmissionIndex> {
++        let mut encoder =
++            self.resources()
++                .device
++                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
++                    label: Some("main_encoder"),
++                });
++        self.record_scene_pass(
++            &mut encoder,
++            scene,
++            frame_view,
++            wgpu::LoadOp::Clear(clear_color),
++            None,
++            false,
++        )?;
++        let submission = self
++            .resources()
++            .queue
++            .submit(std::iter::once(encoder.finish()));
++        Ok(submission)
++    }
++
++    /// Records the scene's primitives into `target_view` as one render pass,
++    /// split around path rasterization. `scissor` restricts fragment writes to
++    /// a damage rectangle; `clear_before_draw` erases the scissored region with
++    /// a draw first, so a partial frame composites over transparent pixels
++    /// exactly as a full redraw would inside the rect. (LoadOp::Clear cannot be
++    /// scoped: WebGPU ignores the render pass scissor for clears while GLES
++    /// honors it, so a scissored Clear would behave differently per backend.)
++    fn record_scene_pass(
++        &mut self,
++        encoder: &mut wgpu::CommandEncoder,
++        scene: &Scene,
++        target_view: &wgpu::TextureView,
++        load: wgpu::LoadOp<wgpu::Color>,
++        scissor: Option<DamageRect>,
++        clear_before_draw: bool,
++    ) -> Result<()> {
+         let mut instance_offset = 0;
+         let instance_bindings = self
+             .write_instances(scene, &mut instance_offset)
+@@ -1522,130 +1747,136 @@ impl WgpuRendererCore {
+             })?;
+         self.prepare_texture_bind_groups(scene);
+ 
+-        let mut encoder =
+-            self.resources()
+-                .device
+-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+-                    label: Some("main_encoder"),
+-                });
++        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
++            label: Some("main_pass"),
++            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
++                view: target_view,
++                resolve_target: None,
++                ops: wgpu::Operations {
++                    load,
++                    store: wgpu::StoreOp::Store,
++                },
++                depth_slice: None,
++            })],
++            depth_stencil_attachment: None,
++            ..Default::default()
++        });
++        if let Some(scissor) = scissor {
++            pass.set_scissor_rect(scissor.x, scissor.y, scissor.width, scissor.height);
++        }
+ 
+-        {
+-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+-                label: Some("main_pass"),
+-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+-                    view: frame_view,
+-                    resolve_target: None,
+-                    ops: wgpu::Operations {
+-                        load: wgpu::LoadOp::Clear(clear_color),
+-                        store: wgpu::StoreOp::Store,
+-                    },
+-                    depth_slice: None,
+-                })],
+-                depth_stencil_attachment: None,
+-                ..Default::default()
+-            });
++        if clear_before_draw {
++            // Erase the damage rect before compositing the scene into it, so
++            // pixels not covered by any new primitive become transparent
++            // instead of retaining stale content.
++            pass.set_pipeline(&self.damage_clear_pipeline);
++            pass.draw(0..3, 0..1);
++        }
+ 
+-            for batch in scene.batches() {
+-                match batch {
+-                    PrimitiveBatch::Quads(range) => self.draw_instances(
+-                        &instance_bindings.quads,
+-                        &self.resources().pipelines.quads,
+-                        instance_range(range),
+-                        &mut pass,
+-                    ),
+-                    PrimitiveBatch::Shadows(range) => self.draw_instances(
+-                        &instance_bindings.shadows,
+-                        &self.resources().pipelines.shadows,
+-                        instance_range(range),
+-                        &mut pass,
+-                    ),
+-                    PrimitiveBatch::BackdropBlurs(_) => {}
+-                    PrimitiveBatch::Paths(range) => {
+-                        let paths = &scene.paths[range];
+-                        if paths.is_empty() {
+-                            continue;
+-                        }
++        for batch in scene.batches() {
++            match batch {
++                PrimitiveBatch::Quads(range) => self.draw_instances(
++                    &instance_bindings.quads,
++                    &self.resources().pipelines.quads,
++                    instance_range(range),
++                    &mut pass,
++                ),
++                PrimitiveBatch::Shadows(range) => self.draw_instances(
++                    &instance_bindings.shadows,
++                    &self.resources().pipelines.shadows,
++                    instance_range(range),
++                    &mut pass,
++                ),
++                PrimitiveBatch::BackdropBlurs(_) => {}
++                PrimitiveBatch::Paths(range) => {
++                    let paths = &scene.paths[range];
++                    if paths.is_empty() {
++                        continue;
++                    }
+ 
+-                        drop(pass);
+-                        let rasterized = self.draw_paths_to_intermediate(
+-                            &mut encoder,
++                    drop(pass);
++                    let rasterized = self.draw_paths_to_intermediate(
++                        encoder,
++                        paths,
++                        &mut instance_offset,
++                    )?;
++
++                    pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
++                        label: Some("main_pass_continued"),
++                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
++                            view: target_view,
++                            resolve_target: None,
++                            ops: wgpu::Operations {
++                                load: wgpu::LoadOp::Load,
++                                store: wgpu::StoreOp::Store,
++                            },
++                            depth_slice: None,
++                        })],
++                        depth_stencil_attachment: None,
++                        ..Default::default()
++                    });
++                    if let Some(scissor) = scissor {
++                        pass.set_scissor_rect(
++                            scissor.x,
++                            scissor.y,
++                            scissor.width,
++                            scissor.height,
++                        );
++                    }
++
++                    if rasterized {
++                        self.draw_paths_from_intermediate(
+                             paths,
+                             &mut instance_offset,
++                            &mut pass,
+                         )?;
+-
+-                        pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+-                            label: Some("main_pass_continued"),
+-                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+-                                view: frame_view,
+-                                resolve_target: None,
+-                                ops: wgpu::Operations {
+-                                    load: wgpu::LoadOp::Load,
+-                                    store: wgpu::StoreOp::Store,
+-                                },
+-                                depth_slice: None,
+-                            })],
+-                            depth_stencil_attachment: None,
+-                            ..Default::default()
+-                        });
+-
+-                        if rasterized {
+-                            self.draw_paths_from_intermediate(
+-                                paths,
+-                                &mut instance_offset,
+-                                &mut pass,
+-                            )?;
+-                        }
+                     }
+-                    PrimitiveBatch::Underlines(range) => self.draw_instances(
+-                        &instance_bindings.underlines,
+-                        &self.resources().pipelines.underlines,
++                }
++                PrimitiveBatch::Underlines(range) => self.draw_instances(
++                    &instance_bindings.underlines,
++                    &self.resources().pipelines.underlines,
++                    instance_range(range),
++                    &mut pass,
++                ),
++                PrimitiveBatch::MonochromeSprites { texture_id, range } => {
++                    self.draw_sprites(
++                        &instance_bindings.monochrome_sprites,
++                        texture_id,
++                        &self.resources().pipelines.mono_sprites,
+                         instance_range(range),
+                         &mut pass,
+-                    ),
+-                    PrimitiveBatch::MonochromeSprites { texture_id, range } => {
+-                        self.draw_sprites(
+-                            &instance_bindings.monochrome_sprites,
+-                            texture_id,
+-                            &self.resources().pipelines.mono_sprites,
+-                            instance_range(range),
+-                            &mut pass,
+-                        )?;
+-                    }
+-                    PrimitiveBatch::SubpixelSprites { texture_id, range } => {
+-                        let resources = self.resources();
+-                        self.draw_sprites(
+-                            &instance_bindings.subpixel_sprites,
+-                            texture_id,
+-                            resources
+-                                .pipelines
+-                                .subpixel_sprites
+-                                .as_ref()
+-                                .unwrap_or(&resources.pipelines.mono_sprites),
+-                            instance_range(range),
+-                            &mut pass,
+-                        )?;
+-                    }
+-                    PrimitiveBatch::PolychromeSprites { texture_id, range } => {
+-                        self.draw_sprites(
+-                            &instance_bindings.polychrome_sprites,
+-                            texture_id,
+-                            &self.resources().pipelines.poly_sprites,
+-                            instance_range(range),
+-                            &mut pass,
+-                        )?;
+-                    }
+-                    // Surfaces are macOS-only for video playback and are not
+-                    // implemented by the WGPU renderer.
+-                    PrimitiveBatch::Surfaces(_surfaces) => {}
++                    )?;
++                }
++                PrimitiveBatch::SubpixelSprites { texture_id, range } => {
++                    let resources = self.resources();
++                    self.draw_sprites(
++                        &instance_bindings.subpixel_sprites,
++                        texture_id,
++                        resources
++                            .pipelines
++                            .subpixel_sprites
++                            .as_ref()
++                            .unwrap_or(&resources.pipelines.mono_sprites),
++                        instance_range(range),
++                        &mut pass,
++                    )?;
++                }
++                PrimitiveBatch::PolychromeSprites { texture_id, range } => {
++                    self.draw_sprites(
++                        &instance_bindings.polychrome_sprites,
++                        texture_id,
++                        &self.resources().pipelines.poly_sprites,
++                        instance_range(range),
++                        &mut pass,
++                    )?;
+                 }
++                // Surfaces are macOS-only for video playback and are not
++                // implemented by the WGPU renderer.
++                PrimitiveBatch::Surfaces(_surfaces) => {}
+             }
+         }
+ 
+-        let submission = self
+-            .resources()
+-            .queue
+-            .submit(std::iter::once(encoder.finish()));
+-        Ok(submission)
++        Ok(())
+     }
+ 
+     fn write_instances(
+@@ -2129,6 +2360,327 @@ impl WgpuRendererCore {
+     }
+ }
+ 
++impl WgpuRendererCore {
++    /// Forces the next drawn frame to be a full redraw by dropping the scene
++    /// snapshot. Call on every event that can change pixels without the scene
++    /// diff noticing: resize, transparency change, atlas clear, surface
++    /// replacement or reconfiguration.
++    fn force_full_redraw(&mut self) {
++        self.last_scene = None;
++    }
++
++    /// Creates (or recreates) the persistent content texture at the surface
++    /// size, together with the blit pass's bind group sampling it.
++    fn ensure_frame_texture(&mut self, size: Size<DevicePixels>) {
++        let width = size.width.0 as u32;
++        let height = size.height.0 as u32;
++        if let (Some(texture), Some(_)) =
++            (&self.resources.frame_texture, &self.resources.frame_texture_view)
++            && texture.width() == width
++            && texture.height() == height
++            && self.resources.blit_bind_group.is_some()
++        {
++            return;
++        }
++
++        let device = self.resources.device.clone();
++        let texture_layout = self.resources.bind_group_layouts.texture.clone();
++        let blit_sampler = self.blit_sampler.clone();
++        let texture = device.create_texture(&wgpu::TextureDescriptor {
++            label: Some("frame_texture"),
++            size: wgpu::Extent3d {
++                width,
++                height,
++                depth_or_array_layers: 1,
++            },
++            mip_level_count: 1,
++            // Every main-scene pipeline is 1-sample; the content texture must
++            // not be multisampled because the blit copies it 1:1.
++            sample_count: 1,
++            dimension: wgpu::TextureDimension::D2,
++            // Same format as the surface, so the blit is an exact copy with no
++            // sRGB/gamma conversion.
++            format: self.target_format,
++            usage: wgpu::TextureUsages::TEXTURE_BINDING
++                | wgpu::TextureUsages::RENDER_ATTACHMENT
++                | wgpu::TextureUsages::COPY_SRC,
++            view_formats: &[],
++        });
++        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
++        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
++            label: Some("blit_bind_group"),
++            layout: &texture_layout,
++            entries: &[
++                wgpu::BindGroupEntry {
++                    binding: 0,
++                    resource: wgpu::BindingResource::TextureView(&view),
++                },
++                wgpu::BindGroupEntry {
++                    binding: 1,
++                    resource: wgpu::BindingResource::Sampler(&blit_sampler),
++                },
++            ],
++        });
++
++        let resources = &mut self.resources;
++        resources.frame_texture = Some(texture);
++        resources.frame_texture_view = Some(view);
++        resources.blit_bind_group = Some(bind_group);
++    }
++
++    /// Renders one damage-tracked frame: the scene is composited into the
++    /// persistent content texture (full: `LoadOp::Clear`; partial: a scissored
++    /// `LoadOp::Load` over a draw-based clear of the damage rect), then blitted
++    /// in full to the swapchain texture.
++    fn render_frame_damage(
++        &mut self,
++        scene: &Scene,
++        target_view: &wgpu::TextureView,
++        size: Size<DevicePixels>,
++        premultiplied_alpha: bool,
++        damage_pass: DamagePass,
++    ) -> Result<()> {
++        anyhow::ensure!(
++            size.width.0 > 0 && size.height.0 > 0,
++            "invalid render target size: {size:?}"
++        );
++        anyhow::ensure!(
++            size.width.0 as u32 <= self.max_texture_size
++                && size.height.0 as u32 <= self.max_texture_size,
++            "render target size {size:?} exceeds maximum texture dimension {}",
++            self.max_texture_size
++        );
++
++        self.atlas.before_frame();
++        self.ensure_intermediate_textures(size);
++        self.ensure_frame_texture(size);
++
++        let gamma_params = GammaParams {
++            gamma_ratios: self.rendering_params.gamma_ratios,
++            grayscale_enhanced_contrast: self.rendering_params.grayscale_enhanced_contrast,
++            subpixel_enhanced_contrast: self.rendering_params.subpixel_enhanced_contrast,
++            is_bgr: self.is_bgr as u32,
++            _pad: 0,
++        };
++        let globals = GlobalParams {
++            viewport_size: [size.width.0 as f32, size.height.0 as f32],
++            premultiplied_alpha: premultiplied_alpha as u32,
++            pad: 0,
++        };
++        let path_globals = GlobalParams {
++            premultiplied_alpha: 0,
++            ..globals
++        };
++        self.resources.queue.write_buffer(
++            &self.resources.globals_buffer,
++            0,
++            bytemuck::bytes_of(&globals),
++        );
++        self.resources.queue.write_buffer(
++            &self.resources.globals_buffer,
++            self.path_globals_offset,
++            bytemuck::bytes_of(&path_globals),
++        );
++        self.resources.queue.write_buffer(
++            &self.resources.globals_buffer,
++            self.gamma_offset,
++            bytemuck::bytes_of(&gamma_params),
++        );
++
++        let mut encoder = self.resources.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
++            label: Some("damage_encoder"),
++        });
++        let content_view = self
++            .resources
++            .frame_texture_view
++            .clone()
++            .context("frame texture view was not created")?;
++        match damage_pass {
++            DamagePass::Full => {
++                self.record_scene_pass(
++                    &mut encoder,
++                    scene,
++                    &content_view,
++                    wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
++                    None,
++                    false,
++                )?;
++            }
++            DamagePass::Partial(scissor) => {
++                self.record_scene_pass(
++                    &mut encoder,
++                    scene,
++                    &content_view,
++                    wgpu::LoadOp::Load,
++                    Some(scissor),
++                    true,
++                )?;
++            }
++        }
++
++        // Blit the composited content into the swapchain texture. The blit
++        // covers the whole surface, so every presented frame fully writes the
++        // swapchain texture, whose previous content is undefined.
++        {
++            let mut blit_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
++                label: Some("blit_pass"),
++                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
++                    view: target_view,
++                    resolve_target: None,
++                    ops: wgpu::Operations {
++                        load: wgpu::LoadOp::Load,
++                        store: wgpu::StoreOp::Store,
++                    },
++                    depth_slice: None,
++                })],
++                depth_stencil_attachment: None,
++                ..Default::default()
++            });
++            let bind_group = self
++                .resources
++                .blit_bind_group
++                .clone()
++                .context("blit bind group was not created")?;
++            blit_pass.set_pipeline(&self.blit_pipeline);
++            blit_pass.set_bind_group(3, &bind_group, &[]);
++            blit_pass.draw(0..3, 0..1);
++        }
++
++        self.resources
++            .queue
++            .submit(std::iter::once(encoder.finish()));
++        Ok(())
++    }
++
++    /// Captures a field-complete fingerprint snapshot of `scene` for the next
++    /// frame's damage diff.
++    fn snapshot_scene(&self, scene: &Scene) -> SceneSnapshot {
++        let mut snapshot = SceneSnapshot {
++            quads: scene.quads.iter().map(record_quad).collect(),
++            shadows: scene.shadows.iter().map(record_shadow).collect(),
++            underlines: scene.underlines.iter().map(record_underline).collect(),
++            monochrome_sprites: scene
++                .monochrome_sprites
++                .iter()
++                .map(record_monochrome_sprite)
++                .collect(),
++            subpixel_sprites: scene
++                .subpixel_sprites
++                .iter()
++                .map(record_subpixel_sprite)
++                .collect(),
++            polychrome_sprites: scene
++                .polychrome_sprites
++                .iter()
++                .map(record_polychrome_sprite)
++                .collect(),
++            paths: scene.paths.iter().map(record_path).collect(),
++            atlas_generations: FxHashMap::default(),
++        };
++        self.record_atlas_generations(scene, &mut snapshot.atlas_generations);
++        snapshot
++    }
++
++    /// Computes the damage for `scene` relative to the last snapshot.
++    ///
++    /// The diff is an order-independent multiset over content hashes:
++    /// `DrawOrder` values shift whenever any primitive is inserted, so
++    /// comparing by order or position would flag the whole scene on every
++    /// structural change. Records present in the new scene but unmatched in
++    /// the snapshot (added or changed), and records missing from the new scene
++    /// (removed), seed the damage.
++    ///
++    /// No occlusion-growth pass is needed: a partial frame clears the damage
++    /// rect and redraws the *entire* scene scissored into it, so every pixel
++    /// inside the rect is recomputed from the new scene, and pixels outside
++    /// the rect are covered by no changed primitive (whose bounds are all
++    /// inside the damage rect) — such pixels come from unchanged primitives
++    /// over unchanged backdrops and are bit-identical to a full redraw.
++    fn scene_damage(&self, scene: &Scene) -> SceneDamage {
++        let Some(snapshot) = self.last_scene.as_ref() else {
++            return SceneDamage::Full;
++        };
++
++        // An atlas texture replaced since the snapshot (grown, cleared, or its
++        // index reused) holds different tile content and fresh bind groups;
++        // the snapshot can no longer predict pixels.
++        let mut generations = FxHashMap::default();
++        self.record_atlas_generations(scene, &mut generations);
++        for (texture_id, generation) in &generations {
++            if let Some(&snapshot_generation) = snapshot.atlas_generations.get(texture_id)
++                && snapshot_generation != *generation
++            {
++                return SceneDamage::Full;
++            }
++        }
++
++        let mut damage: Option<Bounds<ScaledPixels>> = None;
++        diff_records(&snapshot.quads, &scene.quads, record_quad, &mut damage);
++        diff_records(&snapshot.shadows, &scene.shadows, record_shadow, &mut damage);
++        diff_records(
++            &snapshot.underlines,
++            &scene.underlines,
++            record_underline,
++            &mut damage,
++        );
++        diff_records(
++            &snapshot.monochrome_sprites,
++            &scene.monochrome_sprites,
++            record_monochrome_sprite,
++            &mut damage,
++        );
++        diff_records(
++            &snapshot.subpixel_sprites,
++            &scene.subpixel_sprites,
++            record_subpixel_sprite,
++            &mut damage,
++        );
++        diff_records(
++            &snapshot.polychrome_sprites,
++            &scene.polychrome_sprites,
++            record_polychrome_sprite,
++            &mut damage,
++        );
++        diff_records(&snapshot.paths, &scene.paths, record_path, &mut damage);
++
++        match damage {
++            None => SceneDamage::Skip,
++            Some(bounds) if bounds.is_empty() => SceneDamage::Skip,
++            Some(bounds) => SceneDamage::Partial(bounds),
++        }
++    }
++
++    fn record_atlas_generations(
++        &self,
++        scene: &Scene,
++        generations: &mut FxHashMap<AtlasTextureId, u64>,
++    ) {
++        let texture_ids = scene
++            .monochrome_sprites
++            .iter()
++            .map(|sprite| sprite.tile.texture_id)
++            .chain(
++                scene
++                    .subpixel_sprites
++                    .iter()
++                    .map(|sprite| sprite.tile.texture_id),
++            )
++            .chain(
++                scene
++                    .polychrome_sprites
++                    .iter()
++                    .map(|sprite| sprite.tile.texture_id),
++            );
++        for texture_id in texture_ids {
++            if !generations.contains_key(&texture_id)
++                && let Some(info) = self.atlas.get_texture_info(texture_id)
++            {
++                generations.insert(texture_id, info.generation);
++            }
++        }
++    }
++}
++
+ impl WgpuRenderer {
+     /// Mark the surface as unconfigured so rendering is skipped until a new
+     /// surface is provided via [`replace_surface`](Self::replace_surface).
+@@ -2148,6 +2700,9 @@ impl WgpuRenderer {
+         // Drop intermediate textures since they reference the old surface size.
+         if let Some(core) = self.core_mut() {
+             core.resources.invalidate_intermediate_textures();
++            // A new surface starts with undefined content: the next drawn
++            // frame must repaint everything.
++            core.force_full_redraw();
+         }
+     }
+ 
+@@ -2580,6 +3135,393 @@ fn instance_range(range: Range<usize>) -> Range<u32> {
+     range.start as u32..range.end as u32
+ }
+ 
++/// How a damage-tracked frame is composited into the persistent content
++/// texture before being blitted to the swapchain.
++#[derive(Debug, PartialEq)]
++enum DamagePass {
++    /// Clear the content texture and draw the whole scene.
++    Full,
++    /// Erase the damage rect with a draw, then draw the whole scene scissored
++    /// to it, over the retained content outside the rect.
++    Partial(DamageRect),
++}
++
++/// The scissored region of a partial frame, in surface pixels.
++#[derive(Clone, Copy, Debug, PartialEq)]
++struct DamageRect {
++    x: u32,
++    y: u32,
++    width: u32,
++    height: u32,
++}
++
++/// The result of diffing a scene against the last rendered snapshot.
++#[derive(Debug, PartialEq)]
++enum SceneDamage {
++    /// Nothing changed since the snapshot; the last presented frame is still
++    /// correct and no GPU work is needed.
++    Skip,
++    /// The scene or GPU state changed in a way that requires a full redraw.
++    Full,
++    /// The union bounding box of all changed primitives, in device pixels.
++    Partial(Bounds<ScaledPixels>),
++}
++
++impl SceneDamage {
++    /// The render pass to use for this damage, given the authoritative frame
++    /// size. Returns `None` only for [`SceneDamage::Skip`], which must be
++    /// handled before any GPU work.
++    fn damage_pass(self, size: Size<DevicePixels>) -> Option<DamagePass> {
++        match self {
++            SceneDamage::Skip => None,
++            SceneDamage::Full => Some(DamagePass::Full),
++            SceneDamage::Partial(bounds) => Some(match clamp_damage_rect(bounds, size) {
++                Some(rect)
++                    if rect.x != 0
++                        || rect.y != 0
++                        || rect.x + rect.width != size.width.0 as u32
++                        || rect.y + rect.height != size.height.0 as u32 =>
++                {
++                    DamagePass::Partial(rect)
++                }
++                // A damage rect covering the whole surface — or a degenerate
++                // one that would draw nothing — is simpler and cheaper as a
++                // Clear pass.
++                _ => DamagePass::Full,
++            }),
++        }
++    }
++}
++
++/// Clamps a damage bounding box to the surface, expanded outward (floor/ceil)
++/// so no changed pixel is left outside the rect. Returns `None` when the rect
++/// is empty or lies entirely outside the surface.
++fn clamp_damage_rect(
++    damage: Bounds<ScaledPixels>,
++    size: Size<DevicePixels>,
++) -> Option<DamageRect> {
++    let width = size.width.0;
++    let height = size.height.0;
++    if width <= 0 || height <= 0 {
++        return None;
++    }
++    let min_x = damage.origin.x.0.floor().max(0.0).min(width as f32);
++    let min_y = damage.origin.y.0.floor().max(0.0).min(height as f32);
++    let max_x = (damage.origin.x.0 + damage.size.width.0)
++        .ceil()
++        .max(0.0)
++        .min(width as f32);
++    let max_y = (damage.origin.y.0 + damage.size.height.0)
++        .ceil()
++        .max(0.0)
++        .min(height as f32);
++    if max_x <= min_x || max_y <= min_y {
++        return None;
++    }
++    Some(DamageRect {
++        x: min_x as u32,
++        y: min_y as u32,
++        width: (max_x - min_x) as u32,
++        height: (max_y - min_y) as u32,
++    })
++}
++
++/// A small, copyable fingerprint of one scene primitive for damage diffing.
++/// `order` is deliberately excluded: `DrawOrder` values shift whenever any
++/// primitive is inserted, so including them would flag the whole scene as
++/// changed on every structural edit.
++#[derive(Clone, Copy)]
++struct PrimitiveRecord {
++    bounds: Bounds<ScaledPixels>,
++    hash: u64,
++}
++
++/// A field-complete snapshot of the last rendered scene. Two scenes with
++/// identical records render identical pixels, so records added to or missing
++/// from the next scene mark damage.
++struct SceneSnapshot {
++    quads: Vec<PrimitiveRecord>,
++    shadows: Vec<PrimitiveRecord>,
++    underlines: Vec<PrimitiveRecord>,
++    monochrome_sprites: Vec<PrimitiveRecord>,
++    subpixel_sprites: Vec<PrimitiveRecord>,
++    polychrome_sprites: Vec<PrimitiveRecord>,
++    paths: Vec<PrimitiveRecord>,
++    /// Atlas texture generations at snapshot time. A texture replaced since
++    /// the snapshot invalidates it (see [`WgpuRendererCore::scene_damage`]).
++    atlas_generations: FxHashMap<AtlasTextureId, u64>,
++}
++
++/// A small Fx-style hasher for content fingerprints. A collision would only
++/// cause a spurious extra redraw (safe); a missed change would cause stale
++/// pixels (unsafe), so every field of every hashed record goes through the
++/// mix.
++struct ContentHasher(u64);
++
++const CONTENT_HASH_MULTIPLIER: u64 = 0x517cc1b727220a95;
++
++impl ContentHasher {
++    const fn new() -> Self {
++        Self(0)
++    }
++
++    fn add_u64(&mut self, value: u64) {
++        self.0 = (self.0.rotate_left(5) ^ value).wrapping_mul(CONTENT_HASH_MULTIPLIER);
++    }
++
++    fn add_f32(&mut self, value: f32) {
++        self.add_u64(u64::from(value.to_bits()));
++    }
++
++    fn finish(&mut self) -> u64 {
++        // splitMix64-style finalizer for avalanche.
++        let mut hash = self.0;
++        hash ^= hash >> 33;
++        hash = hash.wrapping_mul(0xff51afd7ed558ccd);
++        hash ^= hash >> 33;
++        hash.wrapping_mul(0xc4ceb9fe1a85ec53)
++    }
++}
++
++fn hash_bounds(hasher: &mut ContentHasher, bounds: &Bounds<ScaledPixels>) {
++    hasher.add_f32(bounds.origin.x.0);
++    hasher.add_f32(bounds.origin.y.0);
++    hasher.add_f32(bounds.size.width.0);
++    hasher.add_f32(bounds.size.height.0);
++}
++
++fn hash_device_bounds(hasher: &mut ContentHasher, bounds: &Bounds<DevicePixels>) {
++    hasher.add_u64(u64::from(bounds.origin.x.0 as u32));
++    hasher.add_u64(u64::from(bounds.origin.y.0 as u32));
++    hasher.add_u64(u64::from(bounds.size.width.0 as u32));
++    hasher.add_u64(u64::from(bounds.size.height.0 as u32));
++}
++
++fn hash_hsla(hasher: &mut ContentHasher, color: &Hsla) {
++    hasher.add_f32(color.h);
++    hasher.add_f32(color.s);
++    hasher.add_f32(color.l);
++    hasher.add_f32(color.a);
++}
++
++fn hash_transformation(hasher: &mut ContentHasher, transformation: &TransformationMatrix) {
++    for row in transformation.rotation_scale {
++        hasher.add_f32(row[0]);
++        hasher.add_f32(row[1]);
++    }
++    hasher.add_f32(transformation.translation[0]);
++    hasher.add_f32(transformation.translation[1]);
++}
++
++fn hash_background(hasher: &mut ContentHasher, background: &Background) {
++    // Background's fields are private to gpui, but the struct is repr(C),
++    // every field is explicitly initialized (including the `pad` alignment
++    // field), and the renderer already uploads these structs as raw byte blobs
++    // (see `instance_bytes`), so hashing the whole blob is sound and complete.
++    let bytes = unsafe {
++        std::slice::from_raw_parts(
++            background as *const Background as *const u8,
++            std::mem::size_of::<Background>(),
++        )
++    };
++    for chunk in bytes.chunks_exact(8) {
++        let mut value = [0u8; 8];
++        value.copy_from_slice(chunk);
++        hasher.add_u64(u64::from_le_bytes(value));
++    }
++    let tail = &bytes[bytes.len() & !7..];
++    if !tail.is_empty() {
++        let mut value = 0u64;
++        for (index, byte) in tail.iter().enumerate() {
++            value |= u64::from(*byte) << (index as u32 * 8);
++        }
++        hasher.add_u64(value);
++    }
++}
++
++fn hash_atlas_tile(hasher: &mut ContentHasher, tile: &AtlasTile) {
++    hasher.add_u64(u64::from(tile.texture_id.index));
++    hasher.add_u64(u64::from(tile.texture_id.kind as u32));
++    hasher.add_u64(u64::from(tile.tile_id.0));
++    hasher.add_u64(u64::from(tile.padding));
++    hash_device_bounds(hasher, &tile.bounds);
++}
++
++fn record_quad(quad: &Quad) -> PrimitiveRecord {
++    let mut hasher = ContentHasher::new();
++    hasher.add_u64(u64::from(quad.border_style as u32));
++    hash_bounds(&mut hasher, &quad.bounds);
++    hash_bounds(&mut hasher, &quad.content_mask.bounds);
++    hash_background(&mut hasher, &quad.background);
++    hash_hsla(&mut hasher, &quad.border_color);
++    hasher.add_f32(quad.corner_radii.top_left.0);
++    hasher.add_f32(quad.corner_radii.top_right.0);
++    hasher.add_f32(quad.corner_radii.bottom_right.0);
++    hasher.add_f32(quad.corner_radii.bottom_left.0);
++    hasher.add_f32(quad.border_widths.top.0);
++    hasher.add_f32(quad.border_widths.right.0);
++    hasher.add_f32(quad.border_widths.bottom.0);
++    hasher.add_f32(quad.border_widths.left.0);
++    PrimitiveRecord {
++        bounds: quad.bounds,
++        hash: hasher.finish(),
++    }
++}
++
++fn record_shadow(shadow: &Shadow) -> PrimitiveRecord {
++    let mut hasher = ContentHasher::new();
++    hasher.add_f32(shadow.blur_radius.0);
++    hash_bounds(&mut hasher, &shadow.bounds);
++    hasher.add_f32(shadow.corner_radii.top_left.0);
++    hasher.add_f32(shadow.corner_radii.top_right.0);
++    hasher.add_f32(shadow.corner_radii.bottom_right.0);
++    hasher.add_f32(shadow.corner_radii.bottom_left.0);
++    hash_bounds(&mut hasher, &shadow.content_mask.bounds);
++    hash_hsla(&mut hasher, &shadow.color);
++    hash_bounds(&mut hasher, &shadow.element_bounds);
++    hasher.add_f32(shadow.element_corner_radii.top_left.0);
++    hasher.add_f32(shadow.element_corner_radii.top_right.0);
++    hasher.add_f32(shadow.element_corner_radii.bottom_right.0);
++    hasher.add_f32(shadow.element_corner_radii.bottom_left.0);
++    hasher.add_u64(u64::from(shadow.inset));
++    PrimitiveRecord {
++        bounds: shadow.bounds,
++        hash: hasher.finish(),
++    }
++}
++
++fn record_underline(underline: &Underline) -> PrimitiveRecord {
++    let mut hasher = ContentHasher::new();
++    hash_bounds(&mut hasher, &underline.bounds);
++    hash_bounds(&mut hasher, &underline.content_mask.bounds);
++    hash_hsla(&mut hasher, &underline.color);
++    hasher.add_f32(underline.thickness.0);
++    // PaddedBool32 is #[repr(transparent)] over a u32 (see gpui's scene.rs),
++    // so the transmute is layout-guaranteed; the field is private to gpui.
++    hasher.add_u64(u64::from(unsafe { std::mem::transmute::<_, u32>(underline.wavy) }));
++    PrimitiveRecord {
++        bounds: underline.bounds,
++        hash: hasher.finish(),
++    }
++}
++
++fn record_monochrome_sprite(sprite: &MonochromeSprite) -> PrimitiveRecord {
++    let mut hasher = ContentHasher::new();
++    hash_atlas_tile(&mut hasher, &sprite.tile);
++    hash_bounds(&mut hasher, &sprite.bounds);
++    hash_bounds(&mut hasher, &sprite.content_mask.bounds);
++    hash_hsla(&mut hasher, &sprite.color);
++    hash_transformation(&mut hasher, &sprite.transformation);
++    PrimitiveRecord {
++        bounds: sprite.bounds,
++        hash: hasher.finish(),
++    }
++}
++
++fn record_subpixel_sprite(sprite: &SubpixelSprite) -> PrimitiveRecord {
++    let mut hasher = ContentHasher::new();
++    hash_atlas_tile(&mut hasher, &sprite.tile);
++    hash_bounds(&mut hasher, &sprite.bounds);
++    hash_bounds(&mut hasher, &sprite.content_mask.bounds);
++    hash_hsla(&mut hasher, &sprite.color);
++    hash_transformation(&mut hasher, &sprite.transformation);
++    PrimitiveRecord {
++        bounds: sprite.bounds,
++        hash: hasher.finish(),
++    }
++}
++
++fn record_polychrome_sprite(sprite: &PolychromeSprite) -> PrimitiveRecord {
++    let mut hasher = ContentHasher::new();
++    hash_atlas_tile(&mut hasher, &sprite.tile);
++    // PaddedBool32 is #[repr(transparent)] over a u32; see record_underline.
++    hasher.add_u64(u64::from(unsafe {
++        std::mem::transmute::<_, u32>(sprite.grayscale)
++    }));
++    hasher.add_f32(sprite.opacity);
++    hash_bounds(&mut hasher, &sprite.bounds);
++    hash_bounds(&mut hasher, &sprite.content_mask.bounds);
++    hasher.add_f32(sprite.corner_radii.top_left.0);
++    hasher.add_f32(sprite.corner_radii.top_right.0);
++    hasher.add_f32(sprite.corner_radii.bottom_right.0);
++    hasher.add_f32(sprite.corner_radii.bottom_left.0);
++    PrimitiveRecord {
++        bounds: sprite.bounds,
++        hash: hasher.finish(),
++    }
++}
++
++fn record_path(path: &Path<ScaledPixels>) -> PrimitiveRecord {
++    let mut hasher = ContentHasher::new();
++    hash_bounds(&mut hasher, &path.bounds);
++    hash_bounds(&mut hasher, &path.content_mask.bounds);
++    hash_background(&mut hasher, &path.color);
++    hasher.add_u64(path.vertices.len() as u64);
++    // Order-sensitive fingerprint over the vertex geometry: two paths with the
++    // same vertex count and bounds but different positions fingerprint
++    // differently (rotating each component by a per-vertex, per-component
++    // offset makes the mix position-dependent).
++    let mut fingerprint = 0u64;
++    for (index, vertex) in path.vertices.iter().enumerate() {
++        let base = (index as u32).wrapping_mul(6);
++        fingerprint ^= u64::from(vertex.xy_position.x.0.to_bits()).rotate_left(base % 64);
++        fingerprint ^=
++            u64::from(vertex.xy_position.y.0.to_bits()).rotate_left(base.wrapping_add(1) % 64);
++        fingerprint ^=
++            u64::from(vertex.st_position.x.to_bits()).rotate_left(base.wrapping_add(2) % 64);
++        fingerprint ^=
++            u64::from(vertex.st_position.y.to_bits()).rotate_left(base.wrapping_add(3) % 64);
++        fingerprint ^= u64::from(vertex.content_mask.bounds.origin.x.0.to_bits())
++            .rotate_left(base.wrapping_add(4) % 64);
++        fingerprint ^= u64::from(vertex.content_mask.bounds.origin.y.0.to_bits())
++            .rotate_left(base.wrapping_add(5) % 64);
++    }
++    hasher.add_u64(fingerprint);
++    PrimitiveRecord {
++        bounds: path.bounds,
++        hash: hasher.finish(),
++    }
++}
++
++/// Unions `bounds` into the damage accumulator.
++fn union_damage(damage: &mut Option<Bounds<ScaledPixels>>, bounds: Bounds<ScaledPixels>) {
++    *damage = Some(match damage {
++        Some(existing) => existing.union(&bounds),
++        None => bounds,
++    });
++}
++
++/// Order-independent multiset diff of one primitive kind: records in
++/// `new_items` whose content hash has no unmatched counterpart in `old` are
++/// added or changed, and old records left unmatched after all new items are
++/// removed; both seed damage.
++fn diff_records<T>(
++    old: &[PrimitiveRecord],
++    new_items: &[T],
++    record: fn(&T) -> PrimitiveRecord,
++    damage: &mut Option<Bounds<ScaledPixels>>,
++) {
++    let mut unmatched: FxHashMap<u64, usize> = FxHashMap::default();
++    for old_record in old {
++        *unmatched.entry(old_record.hash).or_default() += 1;
++    }
++    for item in new_items {
++        let new_record = record(item);
++        match unmatched.get_mut(&new_record.hash) {
++            Some(count) if *count > 0 => *count -= 1,
++            _ => union_damage(damage, new_record.bounds),
++        }
++    }
++    for old_record in old {
++        if let Some(count) = unmatched.get_mut(&old_record.hash)
++            && *count > 0
++        {
++            *count -= 1;
++            union_damage(damage, old_record.bounds);
++        }
++    }
++}
++
+ #[cfg(not(target_family = "wasm"))]
+ fn create_surface(
+     instance: &wgpu::Instance,
+@@ -2828,6 +3770,244 @@ mod tests {
+             .expect("shader should validate");
+     }
+ 
++    #[test]
++    fn damage_shaders_are_valid_wgsl() {
++        validate_wgsl(DAMAGE_SHADERS, naga::valid::Capabilities::empty());
++    }
++
++    #[cfg(not(target_family = "wasm"))]
++    fn damage_test_size() -> Size<DevicePixels> {
++        Size {
++            width: DevicePixels(64),
++            height: DevicePixels(32),
++        }
++    }
++
++    #[cfg(not(target_family = "wasm"))]
++    fn damage_test_quad(x: f32, y: f32, width: f32, height: f32, color: Hsla) -> Quad {
++        let bounds = Bounds {
++            origin: Point {
++                x: x.into(),
++                y: y.into(),
++            },
++            size: Size {
++                width: width.into(),
++                height: height.into(),
++            },
++        };
++        Quad {
++            order: 0,
++            border_style: BorderStyle::Solid,
++            bounds,
++            content_mask: ContentMask { bounds },
++            background: color.into(),
++            border_color: color,
++            corner_radii: Corners::default(),
++            border_widths: Edges::default(),
++        }
++    }
++
++    /// Renders `scene` through the damage path into a fresh headless target and
++    /// returns the readback image. The target starts black; callers that need
++    /// a known starting state render a full frame first.
++    #[cfg(not(target_family = "wasm"))]
++    fn render_damage_frame(
++        renderer: &mut WgpuHeadlessRenderer,
++        scene: &gpui::Scene,
++        damage_pass: DamagePass,
++    ) -> anyhow::Result<image::RgbaImage> {
++        use anyhow::Context as _;
++        renderer.ensure_render_target(damage_test_size())?;
++        let target_view = renderer
++            .render_target
++            .as_ref()
++            .context("render target was not created")?
++            .view
++            .clone();
++        renderer
++            .core
++            .render_frame_damage(scene, &target_view, damage_test_size(), false, damage_pass)?;
++        renderer.read_image()
++    }
++
++    #[cfg(not(target_family = "wasm"))]
++    #[test]
++    fn damage_tracking_partial_render_matches_full_render() -> anyhow::Result<()> {
++        use anyhow::Context as _;
++        let mut renderer = WgpuHeadlessRenderer::new()?;
++        let size = damage_test_size();
++
++        // Frame 1: full damage-pass render. A red left half and a blue right
++        // half cover the whole surface.
++        let mut scene_a = gpui::Scene::default();
++        scene_a.insert_primitive(damage_test_quad(0.0, 0.0, 32.0, 32.0, gpui::red()));
++        scene_a.insert_primitive(damage_test_quad(32.0, 0.0, 32.0, 32.0, gpui::blue()));
++        scene_a.finish();
++        assert!(matches!(
++            renderer.core.scene_damage(&scene_a),
++            SceneDamage::Full
++        ));
++        let image_a = render_damage_frame(&mut renderer, &scene_a, DamagePass::Full)?;
++        renderer.core.last_scene = Some(renderer.core.snapshot_scene(&scene_a));
++
++        // Frame 2: the right half turns green. The damage must be exactly the
++        // changed quad's bounds.
++        let mut scene_b = gpui::Scene::default();
++        scene_b.insert_primitive(damage_test_quad(0.0, 0.0, 32.0, 32.0, gpui::red()));
++        scene_b.insert_primitive(damage_test_quad(32.0, 0.0, 32.0, 32.0, gpui::green()));
++        scene_b.finish();
++        let damage = renderer.core.scene_damage(&scene_b);
++        assert!(
++            matches!(damage, SceneDamage::Partial(_)),
++            "expected partial damage for the changed right half, got {damage:?}"
++        );
++        if let SceneDamage::Partial(bounds) = damage {
++            assert_eq!(bounds.origin.x.0, 32.0);
++            assert_eq!(bounds.origin.y.0, 0.0);
++            assert_eq!(bounds.size.width.0, 32.0);
++            assert_eq!(bounds.size.height.0, 32.0);
++        }
++        let damage_pass = renderer
++            .core
++            .scene_damage(&scene_b)
++            .damage_pass(size)
++            .context("damage pass missing")?;
++        let image_partial = render_damage_frame(&mut renderer, &scene_b, damage_pass)?;
++        renderer.core.last_scene = Some(renderer.core.snapshot_scene(&scene_b));
++
++        // The partial result must be bit-identical to a full redraw of the
++        // same scene, and the unchanged left half must survive.
++        let image_full = render_damage_frame(&mut renderer, &scene_b, DamagePass::Full)?;
++        assert_eq!(image_partial.dimensions(), image_full.dimensions());
++        assert!(
++            image_partial
++                .pixels()
++                .zip(image_full.pixels())
++                .all(|(partial, full)| partial == full),
++            "partial render differs from full render"
++        );
++        assert_eq!(image_a.get_pixel(8, 16), image_partial.get_pixel(8, 16));
++        assert_ne!(image_a.get_pixel(40, 16), image_partial.get_pixel(40, 16));
++        Ok(())
++    }
++
++    #[cfg(not(target_family = "wasm"))]
++    #[test]
++    fn damage_tracking_repaints_translucent_overlay_over_changed_background()
++    -> anyhow::Result<()> {
++        use anyhow::Context as _;
++        let mut renderer = WgpuHeadlessRenderer::new()?;
++        let size = damage_test_size();
++        let overlay = Hsla {
++            h: 0.0,
++            s: 0.0,
++            l: 0.0,
++            a: 0.5,
++        };
++
++        // Scene A: opaque red left half under a 50% black overlay; the blue
++        // right half is unchanged between the two scenes.
++        let mut scene_a = gpui::Scene::default();
++        scene_a.insert_primitive(damage_test_quad(0.0, 0.0, 32.0, 32.0, gpui::red()));
++        scene_a.insert_primitive(damage_test_quad(32.0, 0.0, 32.0, 32.0, gpui::blue()));
++        scene_a.insert_primitive(damage_test_quad(0.0, 0.0, 32.0, 32.0, overlay));
++        scene_a.finish();
++        render_damage_frame(&mut renderer, &scene_a, DamagePass::Full)?;
++        renderer.core.last_scene = Some(renderer.core.snapshot_scene(&scene_a));
++
++        // Scene B: only the background under the overlay changes. The overlay
++        // record is unchanged, so it is not a damage seed — but its blend
++        // depends on the background, so the partial frame must still repaint
++        // it over the fresh background.
++        let mut scene_b = gpui::Scene::default();
++        scene_b.insert_primitive(damage_test_quad(0.0, 0.0, 32.0, 32.0, gpui::green()));
++        scene_b.insert_primitive(damage_test_quad(32.0, 0.0, 32.0, 32.0, gpui::blue()));
++        scene_b.insert_primitive(damage_test_quad(0.0, 0.0, 32.0, 32.0, overlay));
++        scene_b.finish();
++        let damage = renderer.core.scene_damage(&scene_b);
++        assert!(
++            matches!(damage, SceneDamage::Partial(_)),
++            "expected partial damage, got {damage:?}"
++        );
++        let image_partial = render_damage_frame(
++            &mut renderer,
++            &scene_b,
++            damage.damage_pass(size).context("damage pass missing")?,
++        )?;
++
++        let image_full = render_damage_frame(&mut renderer, &scene_b, DamagePass::Full)?;
++        assert!(
++            image_partial
++                .pixels()
++                .zip(image_full.pixels())
++                .all(|(partial, full)| partial == full),
++            "translucent overlay was not repainted correctly over the changed background"
++        );
++        Ok(())
++    }
++
++    #[cfg(not(target_family = "wasm"))]
++    #[test]
++    fn damage_tracking_skips_unchanged_scenes_and_sees_removals() -> anyhow::Result<()> {
++        let mut renderer = WgpuHeadlessRenderer::new()?;
++
++        let mut scene_a = gpui::Scene::default();
++        scene_a.insert_primitive(damage_test_quad(0.0, 0.0, 32.0, 32.0, gpui::red()));
++        scene_a.insert_primitive(damage_test_quad(0.0, 0.0, 32.0, 32.0, Hsla {
++            h: 0.0,
++            s: 0.0,
++            l: 0.0,
++            a: 0.5,
++        }));
++        scene_a.finish();
++        render_damage_frame(&mut renderer, &scene_a, DamagePass::Full)?;
++        renderer.core.last_scene = Some(renderer.core.snapshot_scene(&scene_a));
++
++        // An identical scene rebuilt from scratch produces identical records:
++        // no damage, no GPU work.
++        let mut scene_again = gpui::Scene::default();
++        scene_again.insert_primitive(damage_test_quad(0.0, 0.0, 32.0, 32.0, gpui::red()));
++        scene_again.insert_primitive(damage_test_quad(0.0, 0.0, 32.0, 32.0, Hsla {
++            h: 0.0,
++            s: 0.0,
++            l: 0.0,
++            a: 0.5,
++        }));
++        scene_again.finish();
++        assert!(matches!(
++            renderer.core.scene_damage(&scene_again),
++            SceneDamage::Skip
++        ));
++
++        // Removing the overlay seeds damage over its bounds.
++        let mut scene_removed = gpui::Scene::default();
++        scene_removed.insert_primitive(damage_test_quad(0.0, 0.0, 32.0, 32.0, gpui::red()));
++        scene_removed.finish();
++        let damage = renderer.core.scene_damage(&scene_removed);
++        assert!(
++            matches!(damage, SceneDamage::Partial(_)),
++            "expected partial damage for the removal, got {damage:?}"
++        );
++        if let SceneDamage::Partial(bounds) = damage {
++            assert_eq!(bounds.origin.x.0, 0.0);
++            assert_eq!(bounds.size.width.0, 32.0);
++            assert_eq!(bounds.size.height.0, 32.0);
++        }
++
++        // A damage rect covering the whole surface degrades to a full pass.
++        let mut scene_full = gpui::Scene::default();
++        scene_full.insert_primitive(damage_test_quad(0.0, 0.0, 64.0, 32.0, gpui::red()));
++        scene_full.finish();
++        assert_eq!(
++            renderer
++                .core
++                .scene_damage(&scene_full)
++                .damage_pass(damage_test_size()),
++            Some(DamagePass::Full)
++        );
++        Ok(())
++    }
++
+     #[test]
+     fn webgl_record_sizes_match_shader_word_strides() {
+         assert_eq!(std::mem::size_of::<Quad>(), 40 * 4);

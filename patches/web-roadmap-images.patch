@@ -1,4 +1,4 @@
-﻿diff --git a/crates/gpui/Cargo.toml b/crates/gpui/Cargo.toml
+diff --git a/crates/gpui/Cargo.toml b/crates/gpui/Cargo.toml
 index e3acdac3aa..a6dcd9c46a 100644
 --- a/crates/gpui/Cargo.toml
 +++ b/crates/gpui/Cargo.toml
@@ -330,13 +330,13 @@ index 860ca8715e..42eeab0056 100644
  }
  
 +/// The browser's image pipeline, for the web build only: `createImageBitmap` decodes on a browser
-+/// thread ΓÇö off the single thread the client runs on ΓÇö then the bitmap is drawn into an
++/// thread — off the single thread the client runs on — then the bitmap is drawn into an
 +/// `OffscreenCanvas` and read back as the same BGRA frames the `image` crate produces.
 +#[cfg(target_arch = "wasm32")]
 +impl Image {
 +    /// Decodes through `createImageBitmap`, applying the decode cap `max_side` (0 = uncapped) to the
-+    /// result. `None` when these bytes cannot go through the browser this way ΓÇö an animated GIF/WebP
-+    /// (the browser would only hand back its first frame) or an SVG ΓÇö so the caller falls back to the
++    /// result. `None` when these bytes cannot go through the browser this way — an animated GIF/WebP
++    /// (the browser would only hand back its first frame) or an SVG — so the caller falls back to the
 +    /// `image` crate. The future is `Send`: the browser work runs in a `spawn_local` task and the
 +    /// picture comes back over a channel, so nothing non-`Send` is held across the await.
 +    pub fn to_image_data_web(
