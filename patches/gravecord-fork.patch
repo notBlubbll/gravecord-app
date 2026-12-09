@@ -125618,7 +125618,7 @@ index ce5d46ca..64bbf2bc 100644
  dc-webauthn.workspace = true
  tracing-subscriber.workspace = true
 diff --git a/crates/dc-auth/src/api.rs b/crates/dc-auth/src/api.rs
-index f275c482..88c6132f 100644
+index f275c482..8d43a056 100644
 --- a/crates/dc-auth/src/api.rs
 +++ b/crates/dc-auth/src/api.rs
 @@ -112,9 +112,9 @@ const LOGIN_PAGE: &str = "/login";
@@ -125633,7 +125633,73 @@ index f275c482..88c6132f 100644
  
  /// The state of the logged-out page's initial `/experiments` (and `/apex/experiments` fallback) bootstrap.
  /// Once settled (`Done`), it does not run again on this client, so a failed `/experiments` cannot succeed later
-@@ -851,6 +851,13 @@ fn challenge(answer: &Value) -> MfaChallenge {
+@@ -587,20 +587,59 @@ impl AuthApi {
+         challenge: &MfaChallenge,
+         captcha: Option<&CaptchaAnswer>,
+     ) -> Result<Token, Failure> {
+-        let body = json!({
++        let modern = json!({
+             "code": code,
+             "ticket": challenge.ticket,
+             "login_source": null,
+             "gift_code_sku_id": null,
+             "login_instance_id": challenge.login_instance_id,
+         });
++        // Legacy Spacebar (Fermo) posts only `{code, ticket}`; newer servers want the instance
++        // fields. The instance JSON's `legacy` flag picks the first shape, and a field error
++        // retries the other one.
++        let legacy = json!({
++            "code": code,
++            "ticket": challenge.ticket,
++        });
+         let route = format!("/auth/mfa/{}", kind.route());
+-        let (status, answer) = match self.post(&route, &body, captcha, None).await {
+-            Ok(answer) => answer,
+-            // The dialog of the pinned client shows the request error's own text under the field.
+-            Err(Failure::Network) => return Err(Failure::MfaInvalid(NETWORK_MESSAGE.to_owned())),
+-            Err(other) => return Err(other),
++        let (mut status, mut answer) = if dc_proto::pin::LEGACY {
++            match self.post(&route, &legacy, captcha, None).await {
++                Ok(answer) => answer,
++                // The dialog of the pinned client shows the request error's own text under the field.
++                Err(Failure::Network) => return Err(Failure::MfaInvalid(NETWORK_MESSAGE.to_owned())),
++                Err(other) => return Err(other),
++            }
++        } else {
++            match self.post(&route, &modern, captcha, None).await {
++                Ok(answer) => answer,
++                Err(Failure::Network) => return Err(Failure::MfaInvalid(NETWORK_MESSAGE.to_owned())),
++                Err(other) => return Err(other),
++            }
+         };
++        if dc_proto::pin::LEGACY && (400..500).contains(&status) {
++            let text = answer.to_string();
++            let field_error = [
++                "login_instance_id",
++                "login_source",
++                "gift_code",
++                "unknown",
++                "missing",
++                "required",
++                "field",
++            ]
++            .iter()
++            .any(|needle| text.contains(needle));
++            if field_error {
++                match self.post(&route, &modern, captcha, None).await {
++                    Ok((next_status, next_answer)) => {
++                        status = next_status;
++                        answer = next_answer;
++                    }
++                    Err(Failure::Network) => return Err(Failure::MfaInvalid(NETWORK_MESSAGE.to_owned())),
++                    Err(other) => return Err(other),
++                }
++            }
++        }
+         if (200..300).contains(&status) {
+             return token_of(&answer).ok_or(Failure::Other {
+                 status,
+@@ -851,6 +890,13 @@ fn challenge(answer: &Value) -> MfaChallenge {
      if answer["sms"].as_bool().unwrap_or(false) {
          methods.push(MfaMethod::Sms);
      }
@@ -127911,10 +127977,10 @@ index 831ff098..84d4c1e3 100644
 +serde_json.workspace = true
 diff --git a/crates/dc-proto/build.rs b/crates/dc-proto/build.rs
 new file mode 100644
-index 00000000..2f850808
+index 00000000..f7678ca5
 --- /dev/null
 +++ b/crates/dc-proto/build.rs
-@@ -0,0 +1,192 @@
+@@ -0,0 +1,209 @@
 +﻿//! Generates the client's endpoint constants at compile time.
 +//!
 +//! One patcher profile (`profiles/<name>.toml`, default `profiles/spacebar.toml`)
@@ -128007,6 +128073,20 @@ index 00000000..2f850808
 +    values
 +}
 +
++/// Reads the `legacy` flag (legacy Spacebar 2FA payload) from the instance file.
++fn read_legacy(path: &Path) -> bool {
++    let Ok(text) = fs::read_to_string(path) else {
++        return false;
++    };
++    if path.extension().and_then(|extension| extension.to_str()) == Some("json") {
++        return serde_json::from_str::<serde_json::Value>(&text)
++            .ok()
++            .and_then(|value| value.get("legacy").and_then(|legacy| legacy.as_bool()))
++            .unwrap_or(false);
++    }
++    text.lines().any(|line| line.trim() == "legacy = true")
++}
++
 +fn value(profile: &HashMap<String, String>, key: &str, env_name: &str, default: &str) -> String {
 +    env::var(env_name)
 +        .ok()
@@ -128024,6 +128104,7 @@ index 00000000..2f850808
 +        println!("cargo:rerun-if-env-changed=GRAVECORD_PROFILE");
 +    }
 +    let domains = profile.as_deref().map(read_domains).unwrap_or_default();
++    let legacy = profile.as_deref().map(read_legacy).unwrap_or(false);
 +
 +    let api = value(&domains, "api_base", "SPACEBAR_API_BASE", DEFAULT_API);
 +    let gateway = value(&domains, "gateway", "SPACEBAR_GATEWAY", DEFAULT_GATEWAY);
@@ -128082,7 +128163,9 @@ index 00000000..2f850808
 +         pub const STATUS_HOST: &str = {status:?};\n\
 +         pub const RPC_ORIGIN: &str = {rpc:?};\n\
 +         pub const VOICE_HOST: &str = {voice:?};\n\
-+         pub const UPDATES_ORIGIN: &str = {updates:?};\n",
++         pub const UPDATES_ORIGIN: &str = {updates:?};\n\
++         /// The instance uses the legacy Spacebar 2FA payload (`{{code, ticket}}`).\n\
++         pub const LEGACY: bool = {legacy};\n",
 +        cdn_base = format!("https://{cdn}"),
 +        media_base = format!("https://{media}/"),
 +    );
@@ -130319,13 +130402,14 @@ index 00000000..751cbcba
 +crate names.
 diff --git a/profiles/spacebar.json b/profiles/spacebar.json
 new file mode 100644
-index 00000000..ef0593c2
+index 00000000..127e00bf
 --- /dev/null
 +++ b/profiles/spacebar.json
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,71 @@
 +{
 +  "name": "spacebar",
 +  "description": "Public Spacebar instance rory.server.spacebar.chat",
++  "legacy": true,
 +  "domains": {
 +    "api_base": "https://api.rory.server.spacebar.chat/api/v9",
 +    "gateway": "wss://gateway.rory.server.spacebar.chat:443",
