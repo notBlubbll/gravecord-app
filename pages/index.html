@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>gravecord — Spacebar web demo</title>
+    <style>
+      html, body, canvas { margin: 0; padding: 0; width: 100%; height: 100%; display: block; }
+      body { background: #0b0b0f; }
+      #login {
+        position: fixed; inset: 0; z-index: 10;
+        display: flex; align-items: center; justify-content: center;
+        background: #0b0b0f; color: #f2f3f5;
+        font-family: "gg sans", "IBM Plex Sans", system-ui, sans-serif;
+      }
+      #login .card {
+        width: 380px; padding: 28px; border-radius: 12px;
+        background: #1e1f22; box-shadow: 0 8px 30px rgba(0, 0, 0, .55);
+      }
+      #login h1 { margin: 0 0 6px; font-size: 22px; font-weight: 700; }
+      #login p { margin: 0 0 18px; font-size: 13px; line-height: 18px; color: #b5bac1; }
+      #login label { display: block; margin: 12px 0 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; color: #b5bac1; }
+      #login input {
+        width: 100%; box-sizing: border-box; padding: 10px 11px; border-radius: 4px;
+        border: 1px solid #1e1f22; background: #111214; color: #f2f3f5; font-size: 14px;
+      }
+      #login input:focus { outline: none; border-color: #5865f2; }
+      #login button {
+        width: 100%; margin-top: 14px; padding: 10px 11px; border: 0; border-radius: 4px;
+        background: #5865f2; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer;
+      }
+      #login button:hover { background: #4752c4; }
+      #login button:disabled { background: #3f4147; cursor: default; }
+      #login .divider { display: flex; align-items: center; gap: 10px; margin: 20px 0 6px; color: #87898c; font-size: 11px; text-transform: uppercase; }
+      #login .divider::before, #login .divider::after { content: ""; flex: 1; height: 1px; background: #3f4147; }
+      #login-status { min-height: 16px; margin-top: 12px; font-size: 12px; color: #f23f43; }
+      #login .hint { margin-top: 14px; font-size: 11px; line-height: 16px; color: #87898c; }
+      #login .hint code { color: #dbdee1; }
+      #login .meta { margin-top: 10px; font-size: 11px; color: #87898c; }
+    </style>
+  </head>
+  <body>
+    <div id="login">
+      <form class="card" id="login-form" autocomplete="off">
+        <h1>gravecord <span style="color:#87898c;font-weight:600">web demo</span></h1>
+        <p>
+          The real desktop client compiled to WebAssembly, running against the
+          <a style="color:#00a8fc" href="https://rory.server.spacebar.chat" target="_blank" rel="noreferrer">rory Spacebar instance</a>.
+        </p>
+
+        <label for="username">Email or username</label>
+        <input id="username" name="username" type="text" autocomplete="username" />
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" />
+        <button type="button" id="password-button">Log In</button>
+
+        <div class="divider">or</div>
+        <label for="token">Account token</label>
+        <input id="token" name="token" type="text" autocomplete="off" spellcheck="false" />
+        <button type="button" id="token-button">Sign in with token</button>
+
+        <div id="login-status"></div>
+        <div class="hint">
+          Credentials go straight from this page to the instance's auth endpoint; nothing is stored
+          here except the token it returns (<code>localStorage</code>). A token link also works:
+          <code>#t=&lt;token&gt;</code>.
+        </div>
+        <div class="meta" id="engine-status">engine: waiting</div>
+      </form>
+    </div>
+
+    <script>
+      // Sign-in card: password goes through the instance's own auth endpoint, a token signs in
+      // directly. Either way the page reloads with `gravecord.token` set, which `run_client` reads.
+      (() => {
+        const API = "https://api.rory.server.spacebar.chat/api/v9";
+        const overlay = document.getElementById("login");
+        const status = document.getElementById("login-status");
+        const hash = new URLSearchParams(location.hash.replace(/^#/, "")).get("t");
+        const saved = localStorage.getItem("gravecord.token");
+        if (hash) {
+          localStorage.setItem("gravecord.token", hash.trim());
+          history.replaceState(null, "", location.pathname + location.search);
+        }
+        if (hash || saved) overlay.style.display = "none";
+
+        const signIn = (token) => {
+          localStorage.setItem("gravecord.token", token.trim());
+          location.reload();
+        };
+
+        document.getElementById("token-button").addEventListener("click", (event) => {
+          event.preventDefault();
+          const token = document.getElementById("token").value.trim();
+          if (token) signIn(token);
+        });
+
+        document.getElementById("password-button").addEventListener("click", async (event) => {
+          event.preventDefault();
+          const login = document.getElementById("username").value.trim();
+          const password = document.getElementById("password").value;
+          if (!login || !password) {
+            status.textContent = "Enter your email/username and password.";
+            return;
+          }
+          status.textContent = "Signing in…";
+          try {
+            const response = await fetch(`${API}/auth/login`, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ login, password, captcha_key: null, undelete: false }),
+            });
+            const body = await response.json().catch(() => ({}));
+            if (response.ok && body.token) return signIn(body.token);
+            status.textContent = body.message || `Login failed (${response.status})`;
+          } catch (error) {
+            status.textContent = `Login failed: ${error.message}`;
+          }
+        });
+      })();
+    </script>
+
+    <script type="module">
+      import init, { run_client } from "./gravecord.js";
+
+      const engine = document.getElementById("engine-status");
+      const setEngine = (text) => { if (engine) engine.textContent = "engine: " + text; };
+
+      async function prepareServiceWorker() {
+        if (!("serviceWorker" in navigator)) return;
+        try {
+          await navigator.serviceWorker.register("./sw.js");
+          await navigator.serviceWorker.ready;
+          if (!navigator.serviceWorker.controller) {
+            // First visit: the worker claims this page on activation; reload once so every media
+            // request goes through its cache namespace.
+            await new Promise((resolve) => {
+              navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true });
+              setTimeout(resolve, 1500);
+            });
+            if (navigator.serviceWorker.controller) location.reload();
+          }
+        } catch (error) {
+          console.warn("service worker unavailable", error);
+        }
+      }
+
+      async function downloadGzip(url, onProgress) {
+        const response = await fetch(url, { cache: "force-cache" });
+        if (!response.ok) throw new Error(`${url} → HTTP ${response.status}`);
+        if (!response.body) throw new Error("this browser cannot stream the download");
+
+        const total = Number(response.headers.get("content-length")) || 0;
+        const reader = response.body.getReader();
+        const parts = [];
+        let received = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          parts.push(value);
+          received += value.length;
+          onProgress(total ? received / total : 0, received);
+        }
+        const compressed = new Blob(parts);
+        const stream = compressed.stream().pipeThrough(new DecompressionStream("gzip"));
+        return new Uint8Array(await new Response(stream).arrayBuffer());
+      }
+
+      async function boot() {
+        if (!("DecompressionStream" in window)) {
+          throw new Error("this browser has no DecompressionStream; use a current Chrome, Edge, Firefox or Safari");
+        }
+        await prepareServiceWorker();
+        setEngine("loading…");
+        const bytes = await downloadGzip("./gravecord_bg.wasm.gz", (ratio, received) => {
+          setEngine(ratio
+            ? `downloading ${Math.round(ratio * 100)}%`
+            : `downloading ${(received / 1048576).toFixed(1)} MiB`);
+        });
+        setEngine("starting…");
+        const module = await WebAssembly.compile(bytes);
+        await init({ module_or_path: module });
+        run_client();
+        setEngine("running");
+      }
+
+      boot().catch((error) => {
+        setEngine("failed");
+        const line = document.getElementById("login-status");
+        if (line) line.textContent = String(error.message || error);
+        console.error(error);
+      });
+    </script>
+  </body>
+</html>

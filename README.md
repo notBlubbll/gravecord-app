@@ -68,6 +68,17 @@ tokens are kept in `localStorage`. Requirements, settings and failure modes are 
 [`web/README.md`](web/README.md) — in particular the `wasm-bindgen-cli` **0.2.130** pin and the
 16 MiB wasm stack the real UI needs.
 
+## Web demo (GitHub Pages)
+
+<https://notblubbll.github.io/gravecord-app/> — the real client as a static site. The release
+wasm is gzipped (64.9 MB → 21.1 MB) and decompressed in the page with `DecompressionStream`,
+then compiled and handed to wasm-bindgen's async init. Password and token sign-in both work.
+
+The page lives in `pages/`; `scripts/publish-pages.ps1 -Publish` rebuilds it from the release
+wasm, mirrors the asset-proxy cache, and force-pushes a single `pages` branch, so the wasm never
+enters `master`'s history. A small service worker gives the demo its own CDN cache namespace
+(`_cb=pages`) because the instance's CDN caches media without `Vary: Origin`.
+
 ## Verified (2026-12-09)
 
 - **0.5.4 rebase** (`f7666cf6`): the wasm client builds (171.3 MB, bound to 202.9 MB with

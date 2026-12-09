@@ -6,3 +6,4 @@ target/
 /vendor/
 
 # wasm-bindgen output (pkg-single/, pkg-mt/) is committed on purpose (README)
+/pages-out/
