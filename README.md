@@ -68,9 +68,12 @@ tokens are kept in `localStorage`. Requirements, settings and failure modes are 
 [`web/README.md`](web/README.md) — in particular the `wasm-bindgen-cli` **0.2.130** pin and the
 16 MiB wasm stack the real UI needs.
 
-## Verified (2026-12-07)
+## Verified (2026-12-09)
 
-- Desktop release binary: Spacebar endpoints compiled in, title **Spacebar**, the real client
+- **0.5.4 rebase** (`f7666cf6`): the wasm client builds (171.3 MB, bound to 202.9 MB with
+  wasm-bindgen 0.2.130) and renders the full UI on WebGPU and WebGL2 — DM history and composer,
+  zero `cdn.discordapp.com` requests. Desktop `cargo check -p gravecord` is green.
+- Desktop release binary (the 0.5.2 build, still the installed app): Spacebar endpoints compiled in, title **Spacebar**, the real client
   logs in and renders on the Spacebar instance.
 - Web: the **real client** (not the demo shell) runs in Chromium against the instance —
   gateway READY, guilds/channels, message history and sending, DMs, avatars and icons, real
