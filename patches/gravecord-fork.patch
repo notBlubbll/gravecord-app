@@ -44,7 +44,7 @@ index db3d079f..bc472ea2 100644
  .env
  /tools/node_modules/
 diff --git a/Cargo.lock b/Cargo.lock
-index 66483047..eee8f6b0 100644
+index d1b4b5c4..1dbcfd57 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -302,6 +302,20 @@ version = "0.13.0"
@@ -138,7 +138,7 @@ index 66483047..eee8f6b0 100644
  ]
  
  [[package]]
-@@ -2269,6 +2312,23 @@ dependencies = [
+@@ -2278,6 +2321,23 @@ dependencies = [
   "wry",
  ]
  
@@ -162,7 +162,7 @@ index 66483047..eee8f6b0 100644
  [[package]]
  name = "dc-winaudio"
  version = "0.0.0"
-@@ -3511,6 +3571,64 @@ version = "0.3.4"
+@@ -3520,6 +3580,64 @@ version = "0.3.4"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
  
@@ -227,7 +227,7 @@ index 66483047..eee8f6b0 100644
  [[package]]
  name = "glow"
  version = "0.18.0"
-@@ -3596,6 +3714,7 @@ dependencies = [
+@@ -3605,6 +3723,7 @@ dependencies = [
   "image",
   "inventory",
   "itertools 0.14.0",
@@ -235,7 +235,7 @@ index 66483047..eee8f6b0 100644
   "libc",
   "log",
   "lyon",
-@@ -3632,6 +3751,8 @@ dependencies = [
+@@ -3641,6 +3760,8 @@ dependencies = [
   "usvg",
   "uuid",
   "waker-fn",
@@ -244,7 +244,7 @@ index 66483047..eee8f6b0 100644
   "web-time",
   "windows 0.62.2",
   "zed-scap",
-@@ -3916,7 +4037,7 @@ dependencies = [
+@@ -3925,7 +4046,7 @@ dependencies = [
   "dc-detect",
   "dc-gateway",
   "dc-hotkey",
@@ -253,7 +253,7 @@ index 66483047..eee8f6b0 100644
   "dc-intl",
   "dc-markdown",
   "dc-media",
-@@ -3933,10 +4054,13 @@ dependencies = [
+@@ -3943,10 +4064,13 @@ dependencies = [
   "embed-resource",
   "flate2",
   "futures-util",
@@ -267,7 +267,7 @@ index 66483047..eee8f6b0 100644
   "ksni",
   "log",
   "md-5",
-@@ -3949,7 +4073,7 @@ dependencies = [
+@@ -3959,7 +4083,7 @@ dependencies = [
   "raw-window-handle",
   "realfft",
   "regex",
@@ -276,7 +276,7 @@ index 66483047..eee8f6b0 100644
   "resvg",
   "serde",
   "serde_json",
-@@ -3969,6 +4093,10 @@ dependencies = [
+@@ -3979,6 +4103,10 @@ dependencies = [
   "ureq",
   "url",
   "uuid",
@@ -287,7 +287,7 @@ index 66483047..eee8f6b0 100644
   "windows 0.62.2",
   "wuff",
   "zbus",
-@@ -8115,6 +8243,23 @@ dependencies = [
+@@ -8125,6 +8253,23 @@ dependencies = [
   "webpki-roots 1.0.11",
  ]
  
@@ -311,7 +311,7 @@ index 66483047..eee8f6b0 100644
  [[package]]
  name = "resvg"
  version = "0.46.0"
-@@ -8355,6 +8500,15 @@ dependencies = [
+@@ -8365,6 +8510,15 @@ dependencies = [
   "unicode-script",
  ]
  
@@ -327,7 +327,7 @@ index 66483047..eee8f6b0 100644
  [[package]]
  name = "ryu"
  version = "1.0.23"
-@@ -10298,6 +10452,12 @@ dependencies = [
+@@ -10308,6 +10462,12 @@ dependencies = [
   "thiserror 2.0.21",
  ]
  
@@ -341,7 +341,7 @@ index 66483047..eee8f6b0 100644
  name = "typed-builder"
  version = "0.23.2"
 diff --git a/Cargo.toml b/Cargo.toml
-index 5b10ff60..9217a8ac 100644
+index d9c2eb4d..ff6c9fc1 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -1,13 +1,13 @@
@@ -51533,7 +51533,7 @@ index 00000000..2fccb812
 +}
 \ No newline at end of file
 diff --git a/app/Cargo.toml b/app/Cargo.toml
-index f94be9e2..39583eb3 100644
+index ffde09f5..601440f2 100644
 --- a/app/Cargo.toml
 +++ b/app/Cargo.toml
 @@ -6,6 +6,12 @@ license.workspace = true
@@ -51549,7 +51549,7 @@ index f94be9e2..39583eb3 100644
  [features]
  # Offscreen frame capture for the parity harness. Pulls in gpui's test support, so it stays out of normal builds.
  # The call simulator (`callsim` harness steps, app/src/ui/callsim.rs) comes with it.
-@@ -20,30 +26,21 @@ uuid.workspace = true
+@@ -20,31 +26,22 @@ uuid.workspace = true
  zeroize.workspace = true
  rand.workspace = true
  percent-encoding = "2"
@@ -51571,6 +51571,7 @@ index f94be9e2..39583eb3 100644
 -dc-detect.workspace = true
  dc-state.workspace = true
  dc-tokens.workspace = true
+ dc-themes.workspace = true
 -dc-voice.workspace = true
  # BetterAudioPlayer's analyser (plugins/better_audio_player.rs); already in the tree through dc-voice.
  realfft.workspace = true
@@ -51582,7 +51583,7 @@ index f94be9e2..39583eb3 100644
  crc32fast = "1.5"
  image = { version = "0.25", default-features = false, features = ["png", "jpeg", "ico", "webp", "gif"] }
  # The emoji sheets are read a band of rows at a time (`net.rs::SheetRows`): the version `image` decodes PNGs with.
-@@ -56,20 +53,16 @@ sha2 = "0.10"
+@@ -57,20 +54,16 @@ sha2 = "0.10"
  rasterlottie = { version = "=0.2.2", default-features = false }
  # The ClearURLs plugin runs the ClearURLs project's rules (plugins/clear_urls.rs); both crates are already in the tree.
  regex = "1"
@@ -51604,11 +51605,8 @@ index f94be9e2..39583eb3 100644
  url.workspace = true
  # Styled display names (Nitro name effects) are drawn from glyph outlines: ttf-parser (MIT OR Apache-2.0, already pulled in by
  # gpui) reads the outlines, tiny-skia (BSD-3-Clause, already pulled in by rasterlottie) fills and strokes them.
-@@ -81,9 +74,97 @@ flate2 = "1"
- # MoreCommands' /transform normal forms (already in the lock through other crates).
- unicode-normalization = "0.1"
- unicode-bidi = "0.3"
--wuff = "0.2"
+@@ -85,6 +78,95 @@ unicode-bidi = "0.3"
+ wuff = "0.2"
  zstd.workspace = true
  
 +# The OS-bound feature crates: capture, encode, global input, presence IPC, tray-side detection and
@@ -52047,7 +52045,7 @@ index 5eee3a52..bb8ef85e 100644
  
  fn cached_paths_in_dir(dir: &Path, hashes: &[&str]) -> Option<(Vec<PathBuf>, usize)> {
 diff --git a/app/src/games.rs b/app/src/games.rs
-index 83d84f0f..2a09ed39 100644
+index 4384192f..8bc8cef9 100644
 --- a/app/src/games.rs
 +++ b/app/src/games.rs
 @@ -33,6 +33,8 @@ const PRESENCE_WINDOW_MS: u64 = 20_000;
@@ -52520,10 +52518,10 @@ index 5d4490b9..a365ccd3 100644
  #[cfg(test)]
 diff --git a/app/src/lib.rs b/app/src/lib.rs
 new file mode 100644
-index 00000000..3813c770
+index 00000000..be102b64
 --- /dev/null
 +++ b/app/src/lib.rs
-@@ -0,0 +1,1584 @@
+@@ -0,0 +1,1586 @@
 +//! The gravecord client as a library: every module the desktop binary and the browser build
 +//! share, so both compile this same code.
 +//!
@@ -52606,6 +52604,7 @@ index 00000000..3813c770
 +mod storage;
 +mod system_events;
 +mod text_buffer;
++mod themes;
 +mod tray;
 +mod ui;
 +mod updater;
@@ -53289,6 +53288,7 @@ index 00000000..3813c770
 +        && let Some(dir) = storage::data_dir()
 +    {
 +        dc_http::chromium::keep_tls_profile_in(dir.join("tls_profile.json"));
++        themes::init();
 +    }
 +    if let Some(error) = instance_error {
 +        tracing::warn!(%error, "single-instance claim unavailable");
@@ -54246,10 +54246,10 @@ index 27a56225..0fd58895 100644
              for index in 0..runs {
                  source.render(index, size).expect("renders");
 diff --git a/app/src/main.rs b/app/src/main.rs
-index b69e744e..bfb329a4 100644
+index 362798c2..bfb329a4 100644
 --- a/app/src/main.rs
 +++ b/app/src/main.rs
-@@ -1,1328 +1,14 @@
+@@ -1,1330 +1,14 @@
  #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 -// Elsewhere the Windows integrations (tray, taskbar, overlay, game capture, registry) are not built, and the
 -// platform-neutral parts that only they call go unused.
@@ -54306,6 +54306,7 @@ index b69e744e..bfb329a4 100644
 -mod storage;
 -mod system_events;
 -mod text_buffer;
+-mod themes;
 -mod tray;
 -mod ui;
 -mod updater;
@@ -54954,6 +54955,7 @@ index b69e744e..bfb329a4 100644
 -        && let Some(dir) = storage::data_dir()
 -    {
 -        dc_http::chromium::keep_tls_profile_in(dir.join("tls_profile.json"));
+-        themes::init();
 -    }
 -    if let Some(error) = instance_error {
 -        tracing::warn!(%error, "single-instance claim unavailable");
@@ -59244,10 +59246,10 @@ index 680ae421..6844f8f0 100644
  fn quits(keystroke: &gpui::Keystroke) -> bool {
      let modifiers = &keystroke.modifiers;
 diff --git a/app/src/sounds.rs b/app/src/sounds.rs
-index 4ea4b71c..9c17ce8e 100644
+index aad39eac..009207d6 100644
 --- a/app/src/sounds.rs
 +++ b/app/src/sounds.rs
-@@ -12,10 +12,12 @@
+@@ -12,19 +12,215 @@
  //! `%LOCALAPPDATA%\gravecord\sounds` and decoded in memory. Capture runs play nothing and fetch nothing; they only keep a
  //! trace of what would have played, for the harness.
  
@@ -59256,11 +59258,14 @@ index 4ea4b71c..9c17ce8e 100644
  
  use crate::storage;
  use dc_state::experiments::Assignments;
+-use dc_voice::sound::{Decoded, Handle, Output};
 +#[cfg(not(target_arch = "wasm32"))]
- use dc_voice::sound::{Decoded, Handle, Output};
++pub(crate) use dc_voice::sound::Handle;
++#[cfg(not(target_arch = "wasm32"))]
++use dc_voice::sound::{Decoded, Output};
  use serde_json::{Value, json};
  use std::collections::HashMap;
-@@ -23,8 +25,194 @@ use std::sync::atomic::{AtomicU64, Ordering};
+ use std::sync::atomic::{AtomicU64, Ordering};
  use std::sync::{Arc, Mutex, Once, OnceLock};
  use tracing::{debug, warn};
  
@@ -59331,6 +59336,10 @@ index 4ea4b71c..9c17ce8e 100644
 +                }
 +            });
 +        }
++
++        /// The desktop mixer's live gain. The page's mixer has no per-source gain node yet, so
++        /// this is a no-op rather than a panic: the BGM code path is desktop-only at runtime.
++        pub fn set_live_gain(&self, _gain: f32) {}
 +    }
 +
 +    /// The page's audio context, created on first use and resumed if the browser suspended it.
@@ -59427,7 +59436,9 @@ index 4ea4b71c..9c17ce8e 100644
 +}
 +
 +#[cfg(target_arch = "wasm32")]
-+use web_sound::{Decoded, Handle, Output};
++pub(crate) use web_sound::Handle;
++#[cfg(target_arch = "wasm32")]
++use web_sound::{Decoded, Output};
 +
 +/// Decodes a sound file into samples. The browser build has no decoder (`dc-voice`'s `sound` module), so every
 +/// decode there fails and the sound is skipped, as an unavailable file is on the desktop.
@@ -59457,7 +59468,7 @@ index 4ea4b71c..9c17ce8e 100644
  /// The volume `useSound` plays event sounds at.
  pub const EVENT_VOLUME: f32 = 0.4;
  
-@@ -193,6 +381,7 @@ impl SoundpackState {
+@@ -193,6 +389,7 @@ impl SoundpackState {
  
  /// `getSoundpack()`.
  pub fn current_pack() -> Pack {
@@ -59465,7 +59476,7 @@ index 4ea4b71c..9c17ce8e 100644
      if crate::ui::equi_tweaks_disable_holiday() {
          return Pack::Classic;
      }
-@@ -219,8 +408,8 @@ fn soundpack_update(
+@@ -219,8 +416,8 @@ fn soundpack_update(
  
  /// The wall clock in milliseconds since the epoch (`Date.now()`).
  pub fn now_ms() -> i64 {
@@ -59476,7 +59487,7 @@ index 4ea4b71c..9c17ce8e 100644
          .map_or(0, |elapsed| elapsed.as_millis() as i64)
  }
  
-@@ -425,16 +614,28 @@ fn start_decoded_playback(
+@@ -425,16 +622,28 @@ fn start_decoded_playback(
      looped: bool,
      handle: &Handle,
  ) {
@@ -59513,7 +59524,7 @@ index 4ea4b71c..9c17ce8e 100644
      }
  }
  
-@@ -465,7 +666,7 @@ pub(crate) fn load_external_cached(cache_name: &str, url: &str) -> Result<Arc<De
+@@ -465,7 +674,7 @@ pub(crate) fn load_external_cached(cache_name: &str, url: &str) -> Result<Arc<De
          return Ok(decoded);
      }
      if let Some(bytes) = external_disk_path(cache_name).and_then(|p| std::fs::read(p).ok())
@@ -59522,7 +59533,7 @@ index 4ea4b71c..9c17ce8e 100644
      {
          let arc = Arc::new(decoded);
          if let Ok(mut files) = external_cache().lock() {
-@@ -473,45 +674,54 @@ pub(crate) fn load_external_cached(cache_name: &str, url: &str) -> Result<Arc<De
+@@ -473,45 +682,54 @@ pub(crate) fn load_external_cached(cache_name: &str, url: &str) -> Result<Arc<De
          }
          return Ok(arc);
      }
@@ -59613,7 +59624,7 @@ index 4ea4b71c..9c17ce8e 100644
  }
  
  pub(crate) fn play_external_cached(cache_name: &str, url: &str, volume: f32) -> Handle {
-@@ -530,21 +740,30 @@ pub(crate) fn play_external_cached(cache_name: &str, url: &str, volume: f32) ->
+@@ -530,21 +748,30 @@ pub(crate) fn play_external_cached(cache_name: &str, url: &str, volume: f32) ->
          start_decoded_playback(decoded, volume, Output::Default, false, &handle);
          return handle;
      }
@@ -59653,10 +59664,23 @@ index 4ea4b71c..9c17ce8e 100644
  }
  
 +#[cfg(not(target_arch = "wasm32"))]
+ /// Fetches (and disk-caches) a full-length audio track (up to 10 minutes via `decode_attachment`) and loops it
+ /// with live-adjustable gain (`Handle::set_live_gain`) until stopped.
+ pub(crate) fn play_external_loop(cache_name: &str, url: &str, initial_gain: f32) -> Handle {
+@@ -629,6 +856,12 @@ pub(crate) fn play_external_loop(cache_name: &str, url: &str, initial_gain: f32)
+     handle
+ }
+ 
++#[cfg(target_arch = "wasm32")]
++pub(crate) fn play_external_loop(_cache_name: &str, _url: &str, _initial_gain: f32) -> Handle {
++    Handle::new()
++}
++
++#[cfg(not(target_arch = "wasm32"))]
  fn play_local_file(
      path: &std::path::Path,
      volume: f32,
-@@ -569,7 +788,7 @@ fn play_local_file(
+@@ -653,7 +886,7 @@ fn play_local_file(
              let Ok(bytes) = std::fs::read(&path_buf) else {
                  return;
              };
@@ -59665,7 +59689,7 @@ index 4ea4b71c..9c17ce8e 100644
                  return;
              };
              let arc = Arc::new(decoded);
-@@ -587,7 +806,7 @@ pub fn play_with(sound: &str, volume: f32, output: Output) -> Handle {
+@@ -671,7 +904,7 @@ pub fn play_with(sound: &str, volume: f32, output: Output) -> Handle {
      play_inner(sound, volume, output, false)
  }
  
@@ -59674,7 +59698,7 @@ index 4ea4b71c..9c17ce8e 100644
      let handle = Handle::new();
      if streamer_sounds_disabled() {
          debug!(sound, "sound suppressed by streamer mode");
-@@ -600,17 +819,26 @@ fn play_inner(sound: &str, mut volume: f32, output: Output, looped: bool) -> Han
+@@ -684,17 +917,26 @@ fn play_inner(sound: &str, mut volume: f32, output: Output, looped: bool) -> Han
      if storage::is_capture_run() || std::env::var_os("GRAVECORD_INERT").is_some() {
          return handle;
      }
@@ -59711,7 +59735,7 @@ index 4ea4b71c..9c17ce8e 100644
      let Some(file) = asset_file(&name) else {
          debug!(sound, "no sound file for this name");
          return handle;
-@@ -623,25 +851,49 @@ fn play_inner(sound: &str, mut volume: f32, output: Output, looped: bool) -> Han
+@@ -707,25 +949,49 @@ fn play_inner(sound: &str, mut volume: f32, output: Output, looped: bool) -> Han
          start_decoded_playback(decoded, volume, output, looped, &handle);
          return handle;
      }
@@ -59776,7 +59800,7 @@ index 4ea4b71c..9c17ce8e 100644
  }
  
  /// `Ak(sound)`: volume 1 on the default speaker.
-@@ -681,6 +933,10 @@ pub fn prefetch_call_sounds() {
+@@ -765,6 +1031,10 @@ pub fn prefetch_call_sounds() {
              "undeafen",
              "disconnect",
          ];
@@ -59787,7 +59811,7 @@ index 4ea4b71c..9c17ce8e 100644
          let _ = std::thread::Builder::new()
              .name("gravecord-sound-prefetch".into())
              .spawn(|| {
-@@ -752,21 +1008,42 @@ fn is_asset_file(file: &str) -> bool {
+@@ -836,21 +1106,42 @@ fn is_asset_file(file: &str) -> bool {
          .is_some_and(|stem| stem.len() == 16 && stem.bytes().all(|b| b.is_ascii_hexdigit()))
  }
  
@@ -59832,7 +59856,7 @@ index 4ea4b71c..9c17ce8e 100644
      if let Some(path) = disk_path(file) {
          if let Some(dir) = path.parent() {
              let _ = std::fs::create_dir_all(dir);
-@@ -782,6 +1059,7 @@ fn load(file: &'static str) -> Result<Decoded, String> {
+@@ -866,6 +1157,7 @@ fn load(file: &'static str) -> Result<Decoded, String> {
  /// The largest sound file accepted. The biggest one the build has is about 100 KB.
  const MAX_BYTES: usize = 2 * 1024 * 1024;
  
@@ -59840,7 +59864,7 @@ index 4ea4b71c..9c17ce8e 100644
  fn fetch(file: &str) -> Result<Vec<u8>, String> {
      if !is_asset_file(file) {
          return Err("not an asset file name".to_owned());
-@@ -799,7 +1077,9 @@ pub(crate) fn fetch_url_limited(url: &str, max_bytes: usize) -> Result<Vec<u8>,
+@@ -883,7 +1175,9 @@ pub(crate) fn fetch_url_limited(url: &str, max_bytes: usize) -> Result<Vec<u8>,
      fetch_url_typed(url, max_bytes).map(|(bytes, _)| bytes)
  }
  
@@ -59851,7 +59875,7 @@ index 4ea4b71c..9c17ce8e 100644
  pub(crate) fn fetch_url_typed(url: &str, max_bytes: usize) -> Result<(Vec<u8>, String), String> {
      static RUNTIME: OnceLock<Option<tokio::runtime::Runtime>> = OnceLock::new();
      let runtime = RUNTIME
-@@ -814,7 +1094,7 @@ pub(crate) fn fetch_url_typed(url: &str, max_bytes: usize) -> Result<(Vec<u8>, S
+@@ -898,7 +1192,7 @@ pub(crate) fn fetch_url_typed(url: &str, max_bytes: usize) -> Result<(Vec<u8>, S
          .ok_or("no runtime")?;
      let url = url.to_owned();
      runtime.block_on(async move {
@@ -59860,7 +59884,7 @@ index 4ea4b71c..9c17ce8e 100644
          let fetch = dc_http::download::Fetch {
              max_bytes,
              timeout: Some(std::time::Duration::from_secs(20)),
-@@ -836,6 +1116,11 @@ pub(crate) fn fetch_url_typed(url: &str, max_bytes: usize) -> Result<(Vec<u8>, S
+@@ -920,6 +1214,11 @@ pub(crate) fn fetch_url_typed(url: &str, max_bytes: usize) -> Result<(Vec<u8>, S
      })
  }
  
@@ -60249,12 +60273,12 @@ index e4353a08..cd456001 100644
  static STAGES: Mutex<Vec<(&'static str, u64)>> = Mutex::new(Vec::new());
  static ORIGIN: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 diff --git a/app/src/storage.rs b/app/src/storage.rs
-index b859d95e..b0cc3527 100644
+index 9a44c3f3..a1f0cf80 100644
 --- a/app/src/storage.rs
 +++ b/app/src/storage.rs
-@@ -9,31 +9,85 @@
- use serde_json::{Map, Value};
+@@ -11,7 +11,8 @@ use std::io::Write as _;
  use std::path::{Path, PathBuf};
+ use std::sync::atomic::{AtomicBool, Ordering};
  use std::sync::{Condvar, Mutex, OnceLock};
 -use std::time::{Duration, Instant};
 +use std::time::{Duration};
@@ -60262,6 +60286,8 @@ index b859d95e..b0cc3527 100644
  
  const WRITE_DEBOUNCE: Duration = Duration::from_millis(150);
  const FLUSH_TIMEOUT: Duration = Duration::from_secs(2);
+@@ -27,25 +28,78 @@ const IO_RETRY_DELAYS: [Duration; 5] = [
+ static LOAD_FAILED: AtomicBool = AtomicBool::new(false);
  
  /// The folder under `%LOCALAPPDATA%` that holds the storage file: `gravecord-<profile>` for a profile that
 -/// `GRAVECORD_PROFILE` names (`dc_auth::credentials::profile`), which also keeps its own login entry.
@@ -60342,7 +60368,7 @@ index b859d95e..b0cc3527 100644
  }
  
  /// This run is a harness run: the `capture` feature, or `--capture <png>` on the command line.
-@@ -79,7 +133,7 @@ pub fn home_dir() -> Option<PathBuf> {
+@@ -91,7 +145,7 @@ pub fn home_dir() -> Option<PathBuf> {
  
  /// `%LOCALAPPDATA%\gravecord` (or `gravecord-capture`): where this run keeps its files.
  pub fn data_dir() -> Option<PathBuf> {
@@ -60351,11 +60377,11 @@ index b859d95e..b0cc3527 100644
  }
  
  /// Where the start cache and the picture cache live: the data folder, or in a capture build the folder
-@@ -233,18 +287,27 @@ fn writes_through(capture: bool, asked: bool) -> bool {
+@@ -349,18 +403,27 @@ fn writes_through(capture: bool, asked: bool) -> bool {
  }
  
  fn schedule_write() {
--    if cfg!(test) {
+-    if cfg!(test) || LOAD_FAILED.load(Ordering::Acquire) {
 -        return;
 -    }
 -    let asked = std::env::var("GRAVECORD_STORAGE_WRITE").as_deref() == Ok("1");
@@ -60373,7 +60399,7 @@ index b859d95e..b0cc3527 100644
 -        sync.cv.notify_all();
 +    #[cfg(not(target_arch = "wasm32"))]
 +    {
-+        if cfg!(test) {
++        if cfg!(test) || LOAD_FAILED.load(Ordering::Acquire) {
 +            return;
 +        }
 +        let asked = std::env::var("GRAVECORD_STORAGE_WRITE").as_deref() == Ok("1");
@@ -60426,10 +60452,10 @@ index 536615ed..3b15b071 100644
          #[cfg(target_os = "linux")]
          if self.binding.is_none() {
 diff --git a/app/src/ui.rs b/app/src/ui.rs
-index 6b8b65e0..7559fc06 100644
+index 423141f6..7559fc06 100644
 --- a/app/src/ui.rs
 +++ b/app/src/ui.rs
-@@ -1,21655 +1,34 @@
+@@ -1,21863 +1,34 @@
 -//! First screen: rail, channel list, user panel, header, messages, composer.
 -//! Geometry and colors are from `design/dom/channel/text-darker-cozy.json`; every color is an official token.
 -
@@ -60514,6 +60540,7 @@ index 6b8b65e0..7559fc06 100644
 -mod chat_notices;
 -mod chat_skeleton;
 -mod checkpoint;
+-mod checkpoint_data;
 -mod clips;
 -mod code_copy;
 -mod command_feedback;
@@ -61108,7 +61135,8 @@ index 6b8b65e0..7559fc06 100644
 -pub(crate) fn color(name: &str) -> Rgba {
 -    // Not in the pinned client: a plugin's colour scope (MessageLogger's deleted text, `plugin_hooks/message_logger.rs`).
 -    let name = plugin_hooks::scoped_token(name).unwrap_or(name);
--    let colour = settings::client_theme::overlay(name)
+-    let colour = crate::themes::color_override(name, theme())
+-        .or_else(|| settings::client_theme::overlay(name))
 -        .or_else(|| plugin_hooks::client_theme::overlay(name, theme()))
 -        .or_else(|| settings::client_theme::high_contrast(name, theme()))
 -        .unwrap_or_else(|| rgba(theme().color(name)));
@@ -61439,6 +61467,9 @@ index 6b8b65e0..7559fc06 100644
 -    guild_guide_scroll: gpui::ScrollHandle,
 -    rail_scroll: gpui::ScrollHandle,
 -    sidebar_scroll: sidebar_scroll::SidebarScrollbar,
+-    /// Channel id to scroll into view in the left channel list on the next sidebar render (e.g. clicking the active
+-    /// voice channel name in the bottom-left Voice Connected panel).
+-    pending_sidebar_scroll_channel: std::cell::Cell<Option<Id>>,
 -    dm_scroll: sidebar_scroll::SidebarScrollbar,
 -    /// The full-window Server Boost page (`boost_page.rs`).
 -    boost_page: Option<boost_page::BoostPage>,
@@ -61777,8 +61808,10 @@ index 6b8b65e0..7559fc06 100644
 -    conjure_workspace: Option<conjure_workspace::ConjureWorkspaceState>,
 -    /// Server-driven Nitro Announcement Modal Variant 1 (module 962263).
 -    premium_announcement_modal: Option<premium_announcement_modal::PremiumAnnouncementModalState>,
--    /// Checkpoint 2026 full-screen interactive overlay (module 925433).
+-    /// Checkpoint 2026 full-screen interactive overlay (module 925433 / 103254).
 -    checkpoint_2026: Option<checkpoint::CheckpointState>,
+-    /// Avatar relaunch coachmark (`BUILD_A_BEAR_RELAUNCH_COACHMARK = 913`) shown after closing Checkpoint.
+-    checkpoint_relaunch_coachmark: bool,
 -    /// Game Server Created / Updated celebratory success modal (module 978084).
 -    game_server_success_modal: Option<shop::game_server_success::GameServerSuccessModal>,
 -    /// Stream Privacy Code modal (module 773262, DAVE MLS stream epoch authenticator).
@@ -62238,6 +62271,8 @@ index 6b8b65e0..7559fc06 100644
 -    /// Friend currently followed by FollowVoiceUser.
 -    followed_voice_user: Option<crate::plugins::follow_voice_user::FollowedTarget>,
 -    pub ready: bool,
+-    /// Bounded automatic retry count per channel after `Update::MessagesFailed`.
+-    messages_retry_attempts: HashMap<Id, u8>,
 -    hydrated_from_cache: bool,
 -    /// Members the start cache brought (server, user): asked for again once the gateway is up, so none stays as the
 -    /// last run knew it.
@@ -62277,11 +62312,21 @@ index 6b8b65e0..7559fc06 100644
 -        // `beforeunload` (module 84046): quitting saves the open channel's text at once.
 -        cx.on_app_quit(|this, cx| {
 -            this.flush_draft(cx);
--            async {}
+-            this.flush_audio_sync();
+-            crate::storage::flush();
+-            let requests = this.requests.clone();
+-            let executor = cx.background_executor().clone();
+-            async move {
+-                let deadline = std::time::Instant::now() + std::time::Duration::from_millis(1500);
+-                while requests.settings_writes_pending() && std::time::Instant::now() < deadline {
+-                    executor.timer(std::time::Duration::from_millis(25)).await;
+-                }
+-            }
 -        })
 -        .detach();
 -        cx.on_release(|this, cx| {
 -            this.flush_draft(cx);
+-            this.flush_audio_sync();
 -            this.release_nameplates(cx);
 -            this.release_member_avatars(cx);
 -            this.release_inline_videos(cx);
@@ -62338,6 +62383,7 @@ index 6b8b65e0..7559fc06 100644
 -        })
 -        .detach();
 -        let persisted_full_view = voice_view::PersistedFullView::load();
+-        let (self_mute, self_deaf) = local_audio::load_self_voice();
 -        Self {
 -            stores: {
 -                let mut stores = Stores::default();
@@ -62388,6 +62434,7 @@ index 6b8b65e0..7559fc06 100644
 -            guild_guide_scroll: gpui::ScrollHandle::new(),
 -            rail_scroll: gpui::ScrollHandle::new(),
 -            sidebar_scroll: Default::default(),
+-            pending_sidebar_scroll_channel: std::cell::Cell::new(None),
 -            dm_scroll: sidebar_scroll::SidebarScrollbar::with_handle(home::home_sidebar_scroll()),
 -            boost_page: None,
 -            boost_apply: None,
@@ -62594,6 +62641,7 @@ index 6b8b65e0..7559fc06 100644
 -            conjure_workspace: None,
 -            premium_announcement_modal: None,
 -            checkpoint_2026: None,
+-            checkpoint_relaunch_coachmark: false,
 -            game_server_success_modal: None,
 -            stream_privacy_code_modal: None,
 -            quest_bar_bounty: None,
@@ -62855,8 +62903,8 @@ index 6b8b65e0..7559fc06 100644
 -            modifier_record_tap: None,
 -            raw_modifiers: settings::RawModifierTrack::default(),
 -            ptt_down: false,
--            self_mute: false,
--            self_deaf: false,
+-            self_mute,
+-            self_deaf,
 -            vad: vad_permission::VadState::default(),
 -            speaking: HashSet::new(),
 -            texts: HashMap::new(),
@@ -62905,6 +62953,7 @@ index 6b8b65e0..7559fc06 100644
 -            copied_file_attachment: None,
 -            followed_voice_user: None,
 -            ready: false,
+-            messages_retry_attempts: HashMap::new(),
 -            hydrated_from_cache: false,
 -            start_members: Vec::new(),
 -            start_member_list: None,
@@ -63503,6 +63552,9 @@ index 6b8b65e0..7559fc06 100644
 -                ) {
 -                    self.call_timer_observe(cx);
 -                }
+-                if matches!(name.as_str(), "READY" | "STATE_UPDATE") {
+-                    self.prefetch_checkpoint_coachmark(cx);
+-                }
 -                self.official_messages.dispatch(&name, &data);
 -                self.birthday_dispatch(&name, &data);
 -                self.tutorial_tips.dispatch(&name, &data);
@@ -63510,8 +63562,9 @@ index 6b8b65e0..7559fc06 100644
 -                self.channel_info_check();
 -                // Another session changed the status or the custom status: the account's own presence follows.
 -                if name == "USER_SETTINGS_PROTO_UPDATE" {
--                    // Another session's change (`nC(!0)`); the answer to our own write (`wasSaved`) is ours already.
--                    if data["wasSaved"] != true {
+-                    // Another session's change (`nC(!0)`); the answer to our own write (`wasSaved`) is ours already,
+-                    // and partial updates without field 16 (`audio_context_settings`) must not prune local volumes.
+-                    if local_audio::proto_update_should_sync_audio(&data) {
 -                        self.account_audio_changed(true);
 -                    }
 -                    self.keep_settings_for_start();
@@ -63935,6 +63988,7 @@ index 6b8b65e0..7559fc06 100644
 -                let hooked = self.plugins_loaded_page(channel, true, false, &page);
 -                let for_open = Some(channel) == self.channel;
 -                let anchor = for_open.then(|| self.scroll_anchor()).flatten();
+-                self.messages_retry_attempts.remove(&channel);
 -                self.stores.load_messages_since(
 -                    channel,
 -                    hooked.as_ref().unwrap_or(&page),
@@ -63965,13 +64019,18 @@ index 6b8b65e0..7559fc06 100644
 -                }
 -                self.kb_sync_hooks();
 -            }
--            Update::MessagesLoaded { spec, page } => self.window_loaded(spec, page, cx),
+-            Update::MessagesLoaded { spec, page } => {
+-                self.messages_retry_attempts.remove(&spec.channel);
+-                self.window_loaded(spec, page, cx);
+-            }
 -            Update::MessagesFailed { channel } => {
 -                self.stores.messages_failed(channel);
 -                // The open channel's first page failed: the first content is as in as it will get, so the
 -                // connecting screen ends (`splash_check` runs after every update).
 -                if Some(channel) == self.channel {
 -                    self.ready = true;
+-                    regions::wake_kinds(cx, &[regions::Kind::Messages]);
+-                    self.schedule_messages_retry(channel, cx);
 -                }
 -                cx.notify();
 -            }
@@ -64006,16 +64065,17 @@ index 6b8b65e0..7559fc06 100644
 -            Update::SettingsWritten(answer) => {
 -                // The last write was answered: what the server holds now, the changes of other sessions that were
 -                // left out in between included. Merged, since everything this app wrote is in it already.
--                if let Some(proto) = answer
--                    && !self.requests.settings_writes_pending()
--                {
--                    self.apply_update(
--                        Update::Dispatch {
--                            name: "USER_SETTINGS_PROTO_UPDATE".to_owned(),
--                            data: serde_json::json!({"settings": {"type": 1, "proto": proto}, "partial": true, "wasSaved": true}),
--                        },
--                        cx,
--                    );
+-                if !self.requests.settings_writes_pending() {
+-                    self.audio_writes_settled();
+-                    if let Some(proto) = answer {
+-                        self.apply_update(
+-                            Update::Dispatch {
+-                                name: "USER_SETTINGS_PROTO_UPDATE".to_owned(),
+-                                data: serde_json::json!({"settings": {"type": 1, "proto": proto}, "partial": true, "wasSaved": true}),
+-                            },
+-                            cx,
+-                        );
+-                    }
 -                }
 -            }
 -            Update::Fetched { key, body } => {
@@ -64190,6 +64250,7 @@ index 6b8b65e0..7559fc06 100644
 -                    || self.review_db_fetched(&key, &body, cx)
 -                    || self.dragify_fetched(&key, &body, cx)
 -                    || self.font_loader_fetched(&key, &body, cx)
+-                    || self.themes_fetched(&key, &body, cx)
 -                    || self.keyboard_navigation_fetched(&key, &body, cx)
 -                    || self.rich_presence_fetched(&key, &body, cx)
 -                    || self.shiki_fetched(&key, &body, cx)
@@ -64301,6 +64362,9 @@ index 6b8b65e0..7559fc06 100644
 -                    return;
 -                }
 -                if self.handle_game_gift_redeem_response(&key, &body, cx) {
+-                    return;
+-                }
+-                if self.handle_checkpoint_response(&key, &body, cx) {
 -                    return;
 -                }
 -                if key == billing_address::BILLING_INVOICE_KEY {
@@ -67584,6 +67648,132 @@ index 6b8b65e0..7559fc06 100644
 -        )
 -    }
 -
+-    /// Schedules a bounded automatic retry (`2s`, `5s`, `12s`) when loading the currently open channel's first page
+-    /// fails, so transient network/TLS hiccups recover without stranding the chat on a blank pane.
+-    fn schedule_messages_retry(&mut self, channel: Id, cx: &mut Context<Self>) {
+-        if cfg!(test) || crate::storage::is_capture_run() {
+-            return;
+-        }
+-        if self
+-            .stores
+-            .messages
+-            .get(&channel)
+-            .is_some_and(|list| !list.is_empty())
+-        {
+-            return;
+-        }
+-        const DELAYS_SECS: [u64; 3] = [2, 5, 12];
+-        let attempt = self.messages_retry_attempts.entry(channel).or_insert(0);
+-        let Some(&delay_secs) = DELAYS_SECS.get(usize::from(*attempt)) else {
+-            return;
+-        };
+-        *attempt = attempt.saturating_add(1);
+-        cx.spawn(async move |this, cx| {
+-            cx.background_executor()
+-                .timer(std::time::Duration::from_secs(delay_secs))
+-                .await;
+-            let _ = this.update(cx, |this, cx| {
+-                if this.channel != Some(channel) {
+-                    return;
+-                }
+-                let still_empty = this
+-                    .stores
+-                    .messages
+-                    .get(&channel)
+-                    .is_none_or(Vec::is_empty);
+-                let still_failed = this
+-                    .stores
+-                    .windows
+-                    .get(&channel)
+-                    .is_some_and(|window| window.error && !window.loading_more);
+-                if still_empty && still_failed {
+-                    this.begin_messages_retry(channel, cx);
+-                }
+-            });
+-        })
+-        .detach();
+-    }
+-
+-    fn begin_messages_retry(&mut self, channel: Id, cx: &mut Context<Self>) {
+-        let window = self.stores.windows.entry(channel).or_default();
+-        window.error = false;
+-        window.loading_more = true;
+-        let _ = self.requests.send(Request::LoadMessages { channel });
+-        regions::wake_kinds(cx, &[regions::Kind::Messages]);
+-        cx.notify();
+-    }
+-
+-    /// Manual "Try again" action from the message load error state.
+-    pub(super) fn retry_load_messages(&mut self, channel: Id, cx: &mut Context<Self>) {
+-        self.messages_retry_attempts.remove(&channel);
+-        self.begin_messages_retry(channel, cx);
+-    }
+-
+-    /// Centered load-error state with a Retry button shown when a channel's initial message page failed and no
+-    /// messages are loaded, so the message pane never stays an unrecoverable blank area.
+-    pub(super) fn messages_load_error(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+-        let channel = self.channel?;
+-        let window = self.stores.windows.get(&channel)?;
+-        if !window.error || window.loading_more {
+-            return None;
+-        }
+-        if self
+-            .stores
+-            .messages
+-            .get(&channel)
+-            .is_some_and(|list| !list.is_empty())
+-        {
+-            return None;
+-        }
+-        Some(
+-            div()
+-                .parity("messages-load-error")
+-                .absolute()
+-                .inset_0()
+-                .flex()
+-                .flex_col()
+-                .items_center()
+-                .justify_center()
+-                .gap(px(12.))
+-                .px(px(24.))
+-                .child(
+-                    div()
+-                        .text_size(px(16.))
+-                        .line_height(px(20.))
+-                        .font_weight(FontWeight(600.))
+-                        .text_color(color("--text-default"))
+-                        .child(dc_intl::t("1zUvlw")),
+-                )
+-                .child(
+-                    div()
+-                        .id(gpui::SharedString::from(format!(
+-                            "messages-load-retry-{channel}"
+-                        )))
+-                        .h(px(36.))
+-                        .px(px(16.))
+-                        .rounded(px(8.))
+-                        .border_1()
+-                        .border_color(color("--control-secondary-border-default"))
+-                        .bg(color("--control-secondary-background-default"))
+-                        .hover(|style| style.bg(color("--control-secondary-background-hover")))
+-                        .flex()
+-                        .items_center()
+-                        .justify_center()
+-                        .cursor_pointer()
+-                        .text_size(px(14.))
+-                        .line_height(px(18.))
+-                        .font_weight(FontWeight(500.))
+-                        .text_color(color("--control-secondary-text-default"))
+-                        .child(dc_intl::t("hxmQ/e"))
+-                        .on_click(cx.listener(move |this, _, _, cx| {
+-                            cx.stop_propagation();
+-                            this.retry_load_messages(channel, cx);
+-                        })),
+-                )
+-                .into_any_element(),
+-        )
+-    }
+-
 -    fn rebuild_rows(&mut self) {
 -        let epoch = self.row_height_epoch();
 -        if self.row_heights_epoch != Some(epoch) {
@@ -69441,6 +69631,7 @@ index 6b8b65e0..7559fc06 100644
 -                .children(self.server_search_button(cx))
 -                .children(self.ghosted_rail_indicator(cx))
 -                .children(self.favorites_tile(cx))
+-                .children(self.checkpoint_rail_tile(cx))
 -                .children(self.unread_dm_rail(cx))
 -                .child(
 -                    div()
@@ -70277,6 +70468,8 @@ index 6b8b65e0..7559fc06 100644
 -            top_content_height -= SECTION_DIVIDER_HEIGHT;
 -        }
 -        let mut sidebar_items: Vec<(f32, f32, bool, bool)> = Vec::new();
+-        let pending_scroll = self.pending_sidebar_scroll_channel.get();
+-        let mut pending_scroll_span: Option<(f32, f32)> = None;
 -        self.tutorial_sidebar_begin();
 -        let rows: Vec<AnyElement> = guild
 -            .map(|guild| {
@@ -70367,6 +70560,9 @@ index 6b8b65e0..7559fc06 100644
 -                        if unread || mentions > 0 {
 -                            sidebar_items.push((y, y + h, unread, mentions > 0));
 -                        }
+-                        if pending_scroll == Some(row.id) {
+-                            pending_scroll_span = Some((y, y + h));
+-                        }
 -                        y += h;
 -                    }
 -                    if row.kind == ChannelKind::Text || row.is_forum() {
@@ -70430,6 +70626,23 @@ index 6b8b65e0..7559fc06 100644
 -            .unwrap_or_default();
 -        let view_h = f32::from(self.sidebar_scroll.handle.bounds().size.height);
 -        let max_scroll = f32::from(self.sidebar_scroll.handle.max_offset().y);
+-        if view_h > 1. {
+-            if let Some((row_top, row_bottom)) = pending_scroll_span {
+-                self.pending_sidebar_scroll_channel.set(None);
+-                if let Some(target_y) = voice_panel::sidebar_channel_scroll_target(
+-                    row_top,
+-                    row_bottom,
+-                    raw_scroll_y,
+-                    view_h,
+-                ) {
+-                    self.sidebar_scroll
+-                        .handle
+-                        .set_offset(gpui::point(px(0.), px(-target_y)));
+-                }
+-            } else if pending_scroll.is_some() {
+-                self.pending_sidebar_scroll_channel.set(None);
+-            }
+-        }
 -        let (top_bar, bottom_bar) = if view_h > 1. && max_scroll > 0.5 {
 -            let scroll_y = raw_scroll_y.clamp(0., max_scroll);
 -            let mut top_mentions = false;
@@ -71065,11 +71278,12 @@ index 6b8b65e0..7559fc06 100644
 -        // Module 993382 draws `useMicrophoneLottie(muted ? "unmute" : "mute")` and
 -        // `useDeafenLottie(deafened ? "undeafen" : "deafen")` (348858), the hover events on the button.
 -        let ptt_indicator = self.call.is_some() && self.kb_push_to_talk();
--        let self_speaking = self
--            .stores
--            .current_user
--            .as_ref()
--            .is_some_and(|me| self.speaking.contains(&me.id));
+-        let self_speaking = !self.engine_mute()
+-            && self
+-                .stores
+-                .current_user
+-                .as_ref()
+-                .is_some_and(|me| self.speaking.contains(&me.id));
 -        let toggle = |anim: lottie_icon::Anim,
 -                      state: &'static str,
 -                      muted: bool,
@@ -78196,6 +78410,7 @@ index 6b8b65e0..7559fc06 100644
 -        // Not in the pinned client: VoiceStats follows its own switch (`plugin_hooks/voice_stats.rs`).
 -        self.voice_stats_observe(cx);
 -        self.font_loader_ensure_registered(window);
+-        self.themes_sync_runtime(window, cx);
 -        self.shiki_ensure_custom_theme();
 -        self.rich_presence_ensure_poller(cx);
 -        dc_gateway::set_json_encoding(equi_tweaks_json_gateway());
@@ -78416,6 +78631,7 @@ index 6b8b65e0..7559fc06 100644
 -                    settings::client_theme::active().map(|swatch| swatch.name),
 -                    settings::client_theme::previewing(),
 -                    settings::client_theme::generation(),
+-                    crate::themes::generation(),
 -                    self.pref_index(settings::prefs::TIME_FORMAT, 0),
 -                    dc_intl::generation(),
 -                    self.combined_sidebar_width().to_bits(),
@@ -78855,6 +79071,19 @@ index 6b8b65e0..7559fc06 100644
 -                    this.picker = None;
 -                    this.skin_menu = false;
 -                    window.focus(&this.focus, cx);
+-                    cx.notify();
+-                    cx.stop_propagation();
+-                    return;
+-                }
+-                // Topmost link/download confirmation dialogs ("Leaving Discord", "Dangerous Website Ahead",
+-                // "Potential Dangerous Download") sit above profiles, popouts, settings, and shop modals,
+-                // so Escape must close them first before dismissing anything underneath.
+-                if keys.key == "escape" && this.leaving.take().is_some() {
+-                    cx.notify();
+-                    cx.stop_propagation();
+-                    return;
+-                }
+-                if keys.key == "escape" && this.graphic_dialog_escape() {
 -                    cx.notify();
 -                    cx.stop_propagation();
 -                    return;
@@ -79547,7 +79776,9 @@ index 6b8b65e0..7559fc06 100644
 -            .flex()
 -            .flex_col()
 -            .font_family(
--                plugin_hooks::font_loader::active_ui_font().unwrap_or_else(|| SANS.to_owned()),
+-                crate::themes::active_ui_font(theme())
+-                    .or_else(plugin_hooks::font_loader::active_ui_font)
+-                    .unwrap_or_else(|| SANS.to_owned()),
 -            )
 -            // The locale's `--font-primary` after gg sans (`crate::intl`).
 -            .map(|mut root| {
@@ -79558,7 +79789,7 @@ index 6b8b65e0..7559fc06 100644
 -            .text_size(px(16.))
 -            .line_height(px(22.))
 -            .text_color(color("--text-default"))
--            .bg(if settings::client_theme::active().is_some() {
+-            .bg(if settings::client_theme::active().is_some() || crate::themes::has_backdrop() {
 -                gpui::rgba(0)
 -            } else {
 -                color("--background-base-lowest")
@@ -80556,6 +80787,7 @@ index 6b8b65e0..7559fc06 100644
 -            .children(self.activity_dialog_layer(cx))
 -            .children(self.update_dialog_layer(cx))
 -            .children(self.oauth_layer(window, cx))
+-            .children(self.frame_activity_stage_layer(cx))
 -            .children(self.activity_pip_layer(window, cx))
 -            .children(self.video_pip_layer(window, cx))
 -            .children(self.notify_menu(window, cx))
@@ -80568,7 +80800,7 @@ index 6b8b65e0..7559fc06 100644
 -            .children(self.remediation_modal(cx))
 -            .children(self.report_modal(cx))
 -            .children(self.custom_reminder_modal(cx))
--            .children(self.interaction_modal(cx))
+-            .children(self.interaction_modal(window, cx))
 -            .children(self.interaction_iframe_modal(window, cx))
 -            .children(self.status_popout_layer(window, cx))
 -            .children(self.custom_status_modal(cx))
@@ -80654,6 +80886,8 @@ index 6b8b65e0..7559fc06 100644
 -            .children(self.powerup_coachmark_layer(cx))
 -            .children(self.safety_flows_modal_layer(cx))
 -            .children(self.conjure_workspace_layer(cx))
+-            .children(self.checkpoint_coachmark_layer(cx))
+-            .children(self.checkpoint_relaunch_coachmark_layer(cx))
 -            .children(self.checkpoint_2026_layer(cx))
 -            .children(self.game_server_success_modal_layer(cx))
 -            .children(self.spotify_premium_layer(cx))
@@ -82118,7 +82352,7 @@ index 6b8b65e0..7559fc06 100644
 -    }
 -}
 diff --git a/app/src/ui/account_switcher.rs b/app/src/ui/account_switcher.rs
-index 3be56706..b75e99e0 100644
+index 5dcd4664..7ef010ac 100644
 --- a/app/src/ui/account_switcher.rs
 +++ b/app/src/ui/account_switcher.rs
 @@ -282,9 +282,25 @@ impl Root {
@@ -82149,7 +82383,7 @@ index 3be56706..b75e99e0 100644
      }
  
      /// A tap on an account of the list: the shell reconnects with its token. The active account does nothing.
-@@ -683,7 +699,19 @@ impl Root {
+@@ -686,7 +702,19 @@ impl Root {
      pub(super) fn add_account_modal(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
          let add = self.account_switcher.add.as_ref()?;
          let login = add.login.clone();
@@ -82170,7 +82404,7 @@ index 3be56706..b75e99e0 100644
              let pose = super::motion::modal_pose("add-account-step");
              return Some(
                  gpui::deferred(
-@@ -702,7 +730,18 @@ impl Root {
+@@ -705,7 +733,18 @@ impl Root {
                  .into_any_element(),
              );
          }
@@ -82190,7 +82424,7 @@ index 3be56706..b75e99e0 100644
          // Until the shell's login screen arrives (the next frame), the body keeps its height in the capture
          // (`body_dvN-MP`, 322px in `accounts-modal-add-login`).
          let body = match login {
-@@ -746,7 +785,15 @@ impl Root {
+@@ -749,7 +788,15 @@ impl Root {
                          .as_ref()
                          .and_then(|add| add.login.clone())
                      {
@@ -82242,7 +82476,7 @@ index 61da7ac4..d261298f 100644
  
  pub(super) const AFFINITIES: &str = "affinities";
 diff --git a/app/src/ui/activity_host.rs b/app/src/ui/activity_host.rs
-index 42045557..681d68b7 100644
+index 01e6967d..12b76b56 100644
 --- a/app/src/ui/activity_host.rs
 +++ b/app/src/ui/activity_host.rs
 @@ -4,15 +4,27 @@
@@ -82383,7 +82617,7 @@ index 42045557..681d68b7 100644
          });
          self.activities.pip = true;
          self.activities.pip_hidden = false;
-@@ -1915,6 +1943,38 @@ impl Root {
+@@ -2089,6 +2117,38 @@ impl Root {
      }
  }
  
@@ -82423,7 +82657,7 @@ index 42045557..681d68b7 100644
  mod tests {
      use super::{
 diff --git a/app/src/ui/activity_launch.rs b/app/src/ui/activity_launch.rs
-index 85f373e4..dad17e3a 100644
+index f3e9a776..5450631e 100644
 --- a/app/src/ui/activity_launch.rs
 +++ b/app/src/ui/activity_launch.rs
 @@ -10,6 +10,7 @@
@@ -82443,7 +82677,16 @@ index 85f373e4..dad17e3a 100644
  }
  
  #[derive(Clone)]
-@@ -727,7 +728,7 @@ impl Root {
+@@ -554,7 +555,7 @@ impl Root {
+             ticket: None,
+             url: None,
+             frame_id: frame_id(),
+-            started: std::time::Instant::now(),
++            started: crate::clock::Instant::now(),
+         });
+         let _ = self.requests.send(Request::Rest {
+             key: Some(format!("{ACTIVITY_PREFIX}ticket:{app}")),
+@@ -801,7 +802,7 @@ impl Root {
                      ticket: None,
                      url: None,
                      frame_id: frame_id(),
@@ -82452,7 +82695,7 @@ index 85f373e4..dad17e3a 100644
                  });
                  let _ = self.requests.send(Request::Rest {
                      key: Some(format!("{ACTIVITY_PREFIX}ticket:{app}")),
-@@ -1121,7 +1122,7 @@ mod tests {
+@@ -1201,7 +1202,7 @@ mod tests {
              ticket: None,
              url: None,
              frame_id: "f".into(),
@@ -82662,6 +82905,19 @@ index 77f6c2d8..7fb373eb 100644
                      .as_secs();
                  let duration = super::group_manage::format_countdown_units(remaining);
                  body_text(dc_intl::format("VIJkAy", &[("duration", duration.into())]))
+diff --git a/app/src/ui/checkpoint.rs b/app/src/ui/checkpoint.rs
+index 6d85db6c..4c3c06d8 100644
+--- a/app/src/ui/checkpoint.rs
++++ b/app/src/ui/checkpoint.rs
+@@ -522,7 +522,7 @@ pub(crate) struct CheckpointState {
+     pub opened_at: Instant,
+     pub slide_entered_at: Instant,
+     pub trait_changed_at: Instant,
+-    pub bgm_handle: Option<dc_voice::sound::Handle>,
++    pub bgm_handle: Option<crate::sounds::Handle>,
+     pub _anim_task: Option<gpui::Task<()>>,
+ }
+ 
 diff --git a/app/src/ui/clips/actions.rs b/app/src/ui/clips/actions.rs
 index f7dc156c..5e9435ae 100644
 --- a/app/src/ui/clips/actions.rs
@@ -84205,7 +84461,7 @@ index d9972913..b7f3388d 100644
      pub hub: Option<super::hubs::HubDialog>,
  }
 diff --git a/app/src/ui/dm_profile.rs b/app/src/ui/dm_profile.rs
-index 23112886..782e077b 100644
+index df3f695d..99c529cc 100644
 --- a/app/src/ui/dm_profile.rs
 +++ b/app/src/ui/dm_profile.rs
 @@ -7,6 +7,7 @@
@@ -84231,7 +84487,7 @@ index 23112886..782e077b 100644
  }
  
  /// A `GET /games` record's icon hash: `media.icon` of type `hash` (module 997013 `getIconURL`), else the record's
-@@ -2779,7 +2780,7 @@ impl Root {
+@@ -2810,7 +2811,7 @@ impl Root {
          if variant == "failed" {
              let key = format!("profile:{user}");
              self.fetched.remove(&key);
@@ -84444,10 +84700,10 @@ index 3641ecca..590897d0 100644
          .unwrap_or_default()
  }
 diff --git a/app/src/ui/game_profile.rs b/app/src/ui/game_profile.rs
-index ae06500f..7292065e 100644
+index d5188b83..c1b9ceb9 100644
 --- a/app/src/ui/game_profile.rs
 +++ b/app/src/ui/game_profile.rs
-@@ -1662,8 +1662,8 @@ impl Root {
+@@ -1681,8 +1681,8 @@ impl Root {
              .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
              .map(|dt| dt.timestamp_millis())
              .or_else(|| promo["ends_at_ms"].as_i64());
@@ -84459,7 +84715,7 @@ index ae06500f..7292065e 100644
              .unwrap_or(0);
          Some(render_promo_notice_banner(
 diff --git a/app/src/ui/gif_tiles.rs b/app/src/ui/gif_tiles.rs
-index 1e6458dd..a928b9f3 100644
+index bafbf775..e62208ea 100644
 --- a/app/src/ui/gif_tiles.rs
 +++ b/app/src/ui/gif_tiles.rs
 @@ -13,6 +13,7 @@
@@ -84479,7 +84735,7 @@ index 1e6458dd..a928b9f3 100644
  };
  
  #[cfg(feature = "capture")]
-@@ -1552,6 +1553,8 @@ impl super::Root {
+@@ -1606,6 +1607,8 @@ impl super::Root {
              &reused,
              &mut |job| jobs.push(job),
          );
@@ -84488,7 +84744,7 @@ index 1e6458dd..a928b9f3 100644
          for job in jobs {
              // A plain thread: the decoder blocks while its frames wait to be shown, which would hold a worker of
              // the shared pool.
-@@ -1559,6 +1562,8 @@ impl super::Root {
+@@ -1613,6 +1616,8 @@ impl super::Root {
                  .name("gif-stream".into())
                  .spawn(move || stream(job));
          }
@@ -84688,7 +84944,7 @@ index d82a8c92..518104e0 100644
  
      pub(super) fn route(&self) -> Route {
 diff --git a/app/src/ui/home.rs b/app/src/ui/home.rs
-index 541414bd..aba94aeb 100644
+index 27c32a60..ecb45fb2 100644
 --- a/app/src/ui/home.rs
 +++ b/app/src/ui/home.rs
 @@ -1,5 +1,6 @@
@@ -84707,7 +84963,7 @@ index 541414bd..aba94aeb 100644
                  .contains(&recipient.id);
          let group = SharedString::from(format!("dm-row-{id}"));
          // `Pinned` (flag 2048 of the "@me" channel override, `xl` of module 816662).
-@@ -1039,8 +1040,8 @@ impl Root {
+@@ -1046,8 +1047,8 @@ impl Root {
                              }))
                              .child({
                                  // Modules 432458 (`_gLFXov`) + 105390 (`MA` / `Ag` / `fY`) + 99462: Nitro tab offer badge.
@@ -84965,7 +85221,7 @@ index 20d3ef5a..4df7bd08 100644
          }
      }
 diff --git a/app/src/ui/jump.rs b/app/src/ui/jump.rs
-index ca277d25..0950f53b 100644
+index 7488f7ad..7315ca36 100644
 --- a/app/src/ui/jump.rs
 +++ b/app/src/ui/jump.rs
 @@ -259,8 +259,8 @@ struct Flash {
@@ -85099,7 +85355,7 @@ index 8610e52e..95936732 100644
          }
          cx.notify();
 diff --git a/app/src/ui/local_audio.rs b/app/src/ui/local_audio.rs
-index e03563dc..8f44ac44 100644
+index 36800f90..2295da03 100644
 --- a/app/src/ui/local_audio.rs
 +++ b/app/src/ui/local_audio.rs
 @@ -12,6 +12,9 @@
@@ -85122,7 +85378,7 @@ index e03563dc..8f44ac44 100644
  
  /// `MediaEngineStore`'s storage key, and the context the people's voices are in.
  pub(super) const STORE: &str = "MediaEngineStore";
-@@ -259,8 +263,8 @@ impl AudioSync {
+@@ -342,8 +346,8 @@ impl AudioSync {
  }
  
  fn now_ms() -> u64 {
@@ -85814,7 +86070,7 @@ index cc3d3972..044d854d 100644
      {
          let mut known = default_faces().lock().ok()?;
 diff --git a/app/src/ui/nameplates.rs b/app/src/ui/nameplates.rs
-index 49b9a4b9..9485042e 100644
+index f12e9141..7f2aef44 100644
 --- a/app/src/ui/nameplates.rs
 +++ b/app/src/ui/nameplates.rs
 @@ -1,4 +1,5 @@
@@ -85832,7 +86088,7 @@ index 49b9a4b9..9485042e 100644
  
  pub(super) const ANIMATION_PREFIX: &str = "nameplate-animation:";
 diff --git a/app/src/ui/nitro.rs b/app/src/ui/nitro.rs
-index d4aa387e..45106f55 100644
+index a3fec31a..72847d95 100644
 --- a/app/src/ui/nitro.rs
 +++ b/app/src/ui/nitro.rs
 @@ -6,6 +6,7 @@
@@ -86028,7 +86284,7 @@ index 9369c361..06828e31 100644
      }
  }
 diff --git a/app/src/ui/overlay.rs b/app/src/ui/overlay.rs
-index 99b7ce04..471832e4 100644
+index f756d2b9..f1a6932b 100644
 --- a/app/src/ui/overlay.rs
 +++ b/app/src/ui/overlay.rs
 @@ -25,56 +25,81 @@
@@ -87475,7 +87731,7 @@ index 2f41321e..6e3e6d87 100644
 +#[cfg(target_arch = "wasm32")]
 +pub(super) struct DrawnToast;
 diff --git a/app/src/ui/paste.rs b/app/src/ui/paste.rs
-index 942bd0e5..ead4c158 100644
+index 4181c8ec..23278995 100644
 --- a/app/src/ui/paste.rs
 +++ b/app/src/ui/paste.rs
 @@ -20,8 +20,8 @@ const LONG_MESSAGE_FILE: &str = "message.txt";
@@ -88636,7 +88892,7 @@ index 16270fc8..9813716f 100644
  use gpui::{
      AnyElement, AppContext as _, Context, Entity, FontWeight, InteractiveElement, IntoElement,
 diff --git a/app/src/ui/plugin_hooks/status_presets.rs b/app/src/ui/plugin_hooks/status_presets.rs
-index f4087363..76413928 100644
+index 5472581d..bb25654d 100644
 --- a/app/src/ui/plugin_hooks/status_presets.rs
 +++ b/app/src/ui/plugin_hooks/status_presets.rs
 @@ -1,6 +1,7 @@
@@ -88826,10 +89082,10 @@ index 4f9aed25..fc17a331 100644
  const ID: &str = "WhoReacted";
  /// The fetched reactors' key: `<prefix><message>:<emoji>:<type>`.
 diff --git a/app/src/ui/profile_editor/preview.rs b/app/src/ui/profile_editor/preview.rs
-index 2da6e09f..935850e8 100644
+index 08719f3f..7edc4750 100644
 --- a/app/src/ui/profile_editor/preview.rs
 +++ b/app/src/ui/profile_editor/preview.rs
-@@ -1678,8 +1678,8 @@ const PROMPTS: [&str; 31] = [
+@@ -1687,8 +1687,8 @@ const PROMPTS: [&str; 31] = [
  
  /// `Math.floor(Math.random() * list.length)` of module 645507, from the clock's nanoseconds.
  pub(in crate::ui) fn random_prompt() -> &'static str {
@@ -88863,7 +89119,7 @@ index 24202267..878df75a 100644
          .map(|d| d.subsec_nanos() as usize)
          .unwrap_or(0);
 diff --git a/app/src/ui/profile_effects.rs b/app/src/ui/profile_effects.rs
-index 5b4c5d46..f97bca34 100644
+index 74b013a5..0a70edc8 100644
 --- a/app/src/ui/profile_effects.rs
 +++ b/app/src/ui/profile_effects.rs
 @@ -18,6 +18,7 @@
@@ -89059,7 +89315,7 @@ index 4eba29f9..9f43f999 100644
  /// `QuestContent` surface codes relevant to module 270045 / 710969 (`vy`).
  #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 diff --git a/app/src/ui/quests.rs b/app/src/ui/quests.rs
-index 668a4086..93ef9d1f 100644
+index 2e070d46..b7d76593 100644
 --- a/app/src/ui/quests.rs
 +++ b/app/src/ui/quests.rs
 @@ -14,6 +14,7 @@
@@ -89088,7 +89344,7 @@ index 668a4086..93ef9d1f 100644
              self.quests_fetch(HOME_HERO_KEY, &dc_state::quests::home_hero_route());
          }
          if self.quests.currency.should_fetch() {
-@@ -3802,11 +3803,11 @@ impl Root {
+@@ -3806,11 +3807,11 @@ impl Root {
      fn spawn_video_quest_ticker(&self, timer_gen: u64, cx: &mut Context<Self>) {
          let interval = std::time::Duration::from_millis(500);
          cx.spawn(async move |this, cx| {
@@ -89118,7 +89374,7 @@ index fb4bbfbb..fb2362d4 100644
          .unwrap_or_default()
  }
 diff --git a/app/src/ui/regions.rs b/app/src/ui/regions.rs
-index 47109377..5ca6e063 100644
+index 08b4ade3..4e76abb2 100644
 --- a/app/src/ui/regions.rs
 +++ b/app/src/ui/regions.rs
 @@ -8,6 +8,7 @@
@@ -89186,7 +89442,7 @@ index 4b472893..fa6413e3 100644
  }
  
 diff --git a/app/src/ui/rest_captcha.rs b/app/src/ui/rest_captcha.rs
-index 900c52ea..f085db14 100644
+index c65a811f..25c881e7 100644
 --- a/app/src/ui/rest_captcha.rs
 +++ b/app/src/ui/rest_captcha.rs
 @@ -8,14 +8,57 @@
@@ -89248,7 +89504,7 @@ index 900c52ea..f085db14 100644
  
  #[derive(Clone, Debug, PartialEq, Eq)]
  #[allow(clippy::enum_variant_names)]
-@@ -48,6 +91,7 @@ pub(super) enum SolveIn {
+@@ -50,6 +93,7 @@ pub(super) enum SolveIn {
  }
  
  /// Which page an answer came from.
@@ -89256,7 +89512,7 @@ index 900c52ea..f085db14 100644
  #[derive(Clone, Copy, Debug, PartialEq, Eq)]
  enum Source {
      App,
-@@ -55,6 +99,7 @@ enum Source {
+@@ -57,6 +101,7 @@ enum Source {
  }
  
  /// What an answer asks of the flow.
@@ -89264,7 +89520,7 @@ index 900c52ea..f085db14 100644
  #[derive(Debug, PartialEq, Eq)]
  enum Outcome {
      /// Nothing to show.
-@@ -70,6 +115,7 @@ enum Outcome {
+@@ -72,6 +117,7 @@ enum Outcome {
  }
  
  /// What the watch on the surface asks for.
@@ -89272,7 +89528,7 @@ index 900c52ea..f085db14 100644
  #[derive(Debug, PartialEq, Eq)]
  enum HostWatch {
      Wait,
-@@ -80,10 +126,13 @@ enum HostWatch {
+@@ -82,10 +128,13 @@ enum HostWatch {
  }
  
  /// How long hCaptcha's script may take to arrive before the captcha page is loaded once more (the login dialog's).
@@ -89286,7 +89542,7 @@ index 900c52ea..f085db14 100644
  const BROWSER_OFFER: Duration = Duration::from_secs(10);
  
  /// The modal: 400 wide (`size-sm`, `max-width: 400px`) and 380 high, as `design/dom/login/captcha.json` measures it.
-@@ -109,20 +158,30 @@ pub(super) struct RestCaptchaState {
+@@ -111,20 +160,30 @@ pub(super) struct RestCaptchaState {
      pub pending: PendingRestRequest,
      solve_in: SolveIn,
      /// The widget's surface while it is solved in the app, and where it was last placed.
@@ -89317,7 +89573,7 @@ index 900c52ea..f085db14 100644
      _poll: Option<gpui::Task<()>>,
      pub retry_note: Option<String>,
  }
-@@ -169,6 +228,8 @@ fn surface_bounds(slot: Rect, layer: Rect, challenge_open: bool) -> (Rect, Optio
+@@ -171,6 +230,8 @@ fn surface_bounds(slot: Rect, layer: Rect, challenge_open: bool) -> (Rect, Optio
  }
  
  /// The surface's deadlines: one reload for a script that never arrives, then a failure for a widget never shown.
@@ -89326,7 +89582,7 @@ index 900c52ea..f085db14 100644
  fn host_watch(elapsed: Duration, script: bool, rendered: bool, reloaded: bool) -> HostWatch {
      if !script && !reloaded && elapsed >= SCRIPT_WAIT {
          HostWatch::Reload
-@@ -180,6 +241,9 @@ fn host_watch(elapsed: Duration, script: bool, rendered: bool, reloaded: bool) -
+@@ -182,6 +243,9 @@ fn host_watch(elapsed: Duration, script: bool, rendered: bool, reloaded: bool) -
  }
  
  /// The same request again, with the solved token and the challenge's rqtoken and session id.
@@ -89336,7 +89592,7 @@ index 900c52ea..f085db14 100644
  fn retry_request(
      challenge: CaptchaChallenge,
      pending: PendingRestRequest,
-@@ -211,22 +275,33 @@ impl RestCaptchaState {
+@@ -213,22 +277,33 @@ impl RestCaptchaState {
              challenge,
              pending,
              solve_in,
@@ -89370,7 +89626,7 @@ index 900c52ea..f085db14 100644
      fn step(&mut self, source: Source, event: CaptchaEvent) -> Outcome {
          match (source, event) {
              (_, CaptchaEvent::Solved(token)) => Outcome::Retry(token),
-@@ -268,6 +343,7 @@ impl RestCaptchaState {
+@@ -270,6 +345,7 @@ impl RestCaptchaState {
      }
  
      /// Drops the surface and moves the captcha to the browser; the caller serves the page.
@@ -89378,7 +89634,7 @@ index 900c52ea..f085db14 100644
      fn move_to_browser(&mut self) {
          self.host = None;
          self.challenge_open = false;
-@@ -410,6 +486,7 @@ fn live() -> bool {
+@@ -412,6 +488,7 @@ fn live() -> bool {
  }
  
  impl Root {
@@ -89386,7 +89642,7 @@ index 900c52ea..f085db14 100644
      pub(super) fn open_rest_captcha(
          &mut self,
          challenge: CaptchaChallenge,
-@@ -456,6 +533,7 @@ impl Root {
+@@ -458,6 +535,7 @@ impl Root {
  
      /// Called every frame: makes the widget's surface while the captcha is solved in the app, keeps it over the
      /// modal's slot (the whole window while hCaptcha's challenge is open), and drops it with the modal.
@@ -89394,7 +89650,7 @@ index 900c52ea..f085db14 100644
      pub(super) fn rest_captcha_frame(&mut self, window: &Window, cx: &mut Context<Self>) {
          if !live() {
              return;
-@@ -526,6 +604,7 @@ impl Root {
+@@ -528,6 +606,7 @@ impl Root {
      }
  
      /// The answers since the last look, from the surface and the browser page, with the surface's deadlines.
@@ -89402,7 +89658,7 @@ index 900c52ea..f085db14 100644
      fn rest_captcha_answers(&mut self, cx: &mut Context<Self>) -> Vec<(Source, CaptchaEvent)> {
          let Some(state) = self.rest_captcha.as_mut() else {
              return Vec::new();
-@@ -582,6 +661,7 @@ impl Root {
+@@ -584,6 +663,7 @@ impl Root {
          answers
      }
  
@@ -89410,7 +89666,7 @@ index 900c52ea..f085db14 100644
      fn poll_rest_captcha(&mut self, cx: &mut Context<Self>) -> bool {
          for (source, event) in self.rest_captcha_answers(cx) {
              let Some(state) = self.rest_captcha.as_mut() else {
-@@ -615,6 +695,7 @@ impl Root {
+@@ -617,6 +697,7 @@ impl Root {
      }
  
      /// A person solved it: the modal closes and the request goes again with the token.
@@ -89418,7 +89674,7 @@ index 900c52ea..f085db14 100644
      fn rest_captcha_solved(&mut self, source: Source, token: String, cx: &mut Context<Self>) {
          let Some(state) = self.rest_captcha.take() else {
              return;
-@@ -627,6 +708,7 @@ impl Root {
+@@ -629,6 +710,7 @@ impl Root {
      }
  
      /// The widget cannot be shown in the app: the surface goes and the browser page opens.
@@ -89426,7 +89682,7 @@ index 900c52ea..f085db14 100644
      fn rest_captcha_fall_back(&mut self, cx: &mut Context<Self>) {
          let Some(state) = self.rest_captcha.as_mut() else {
              return;
-@@ -637,6 +719,7 @@ impl Root {
+@@ -639,6 +721,7 @@ impl Root {
  
      /// Serves the captcha on a loopback page and opens it in the system browser (again). The surface goes: the
      /// captcha is solved in one place only.
@@ -89434,7 +89690,7 @@ index 900c52ea..f085db14 100644
      fn rest_captcha_in_browser(&mut self, cx: &mut Context<Self>) {
          let Some(state) = self.rest_captcha.as_mut() else {
              return;
-@@ -907,7 +990,41 @@ impl Root {
+@@ -919,7 +1002,41 @@ impl Root {
      }
  }
  
@@ -89492,7 +89748,7 @@ index 5ae30d7a..625446d5 100644
  /// `background-size: 100px auto`.
  const PERIOD: f32 = 100.;
 diff --git a/app/src/ui/rtc_channel.rs b/app/src/ui/rtc_channel.rs
-index 28f6924c..58cd7254 100644
+index 3af336e6..12f49581 100644
 --- a/app/src/ui/rtc_channel.rs
 +++ b/app/src/ui/rtc_channel.rs
 @@ -12,6 +12,9 @@
@@ -89902,7 +90158,7 @@ index d6fd0c96..13ddd5ea 100644
              });
          }
 diff --git a/app/src/ui/settings.rs b/app/src/ui/settings.rs
-index 078d997c..05070996 100644
+index c687c656..73ea8cfa 100644
 --- a/app/src/ui/settings.rs
 +++ b/app/src/ui/settings.rs
 @@ -2,6 +2,7 @@
@@ -89913,7 +90169,7 @@ index 078d997c..05070996 100644
  mod account_dialogs;
  mod account_nested;
  mod account_panels;
-@@ -147,6 +148,17 @@ struct Entry {
+@@ -149,6 +150,17 @@ struct Entry {
      anchors: &'static [(&'static str, bool)],
  }
  
@@ -89928,10 +90184,19 @@ index 078d997c..05070996 100644
 +#[cfg(target_arch = "wasm32")]
 +const CLIPS_CATEGORIES: &[&str] = &[];
 +
+ impl Entry {
+     /// Unique sidebar identifier (distinct from `icon` when two pages share an icon asset, e.g. `Page::Themes`).
+     const fn nav_id(&self) -> &'static str {
+@@ -156,7 +168,7 @@ impl Entry {
+             Page::Themes => "themes",
+             _ => self.icon,
+         }
+-    }
++        }
+ }
+ 
  const fn entry(page: Page, label: &'static str, icon: &'static str) -> Entry {
-     Entry {
-         page,
-@@ -218,7 +230,7 @@ const SECTIONS: &[(Option<&str>, &[Entry])] = &[
+@@ -230,7 +242,7 @@ const SECTIONS: &[(Option<&str>, &[Entry])] = &[
                  page: Page::Clips,
                  label: "Clips",
                  icon: "clips",
@@ -89940,7 +90205,7 @@ index 078d997c..05070996 100644
              },
              entry(Page::GameOverlay, "Game Overlay", "game_overlay"),
              entry(Page::ConnectedApps, "Connected Apps", "connected_apps"),
-@@ -563,7 +575,7 @@ fn anchors_of(entry: &Entry) -> Vec<Anchor> {
+@@ -576,7 +588,7 @@ fn anchors_of(entry: &Entry) -> Vec<Anchor> {
                  // could only ask the scroller for a child it does not track, and Clips' entries never moved.
                  key: match entry.page {
                      Page::Account => Some(ACCOUNT_KEYS[index]),
@@ -89949,7 +90214,7 @@ index 078d997c..05070996 100644
                      _ => None,
                  },
              })
-@@ -2918,7 +2930,7 @@ impl Root {
+@@ -2932,7 +2944,7 @@ impl Root {
                      spy,
                      self.tip_anchors.clone(),
                      if page == Page::Clips {
@@ -90980,7 +91245,7 @@ index 45f0bbf3..ccb01e63 100644
      match index {
          0 => dc_voice::Suppression::DeepFilterNet,
 diff --git a/app/src/ui/settings/voice.rs b/app/src/ui/settings/voice.rs
-index 156ba486..71b1892d 100644
+index 376ce366..ac79495e 100644
 --- a/app/src/ui/settings/voice.rs
 +++ b/app/src/ui/settings/voice.rs
 @@ -3,6 +3,9 @@
@@ -91003,7 +91268,7 @@ index 156ba486..71b1892d 100644
  
  pub(super) const PROFILE: &str = "voice_input_profile_setting";
  pub(super) const SENSITIVITY: &str = "voice_input_sensitivity_field_set";
-@@ -1826,7 +1830,12 @@ impl Root {
+@@ -1827,7 +1831,12 @@ impl Root {
          if !wanted {
              // Stopping lets go of push to talk (`on_change(false)`).
              if let Some(hook) = self.ptt_hook.take() {
@@ -91016,7 +91281,7 @@ index 156ba486..71b1892d 100644
                  self.ptt_held_changed(false);
              }
              return;
-@@ -1868,7 +1877,10 @@ impl Root {
+@@ -1869,7 +1878,10 @@ impl Root {
          let want = !storage::is_capture_run() && self.is_recording_shortcut();
          if !want {
              if let Some(tap) = self.mouse_record_tap.take() {
@@ -91028,7 +91293,7 @@ index 156ba486..71b1892d 100644
              if let Some(tap) = self.modifier_record_tap.take() {
                  tap.stop();
 diff --git a/app/src/ui/settings/voice/extra.rs b/app/src/ui/settings/voice/extra.rs
-index 0ce816ee..8bc3adb5 100644
+index 8089e2d9..222201a4 100644
 --- a/app/src/ui/settings/voice/extra.rs
 +++ b/app/src/ui/settings/voice/extra.rs
 @@ -8,13 +8,19 @@
@@ -91720,7 +91985,7 @@ index 39c83257..2240bd62 100644
              cx.spawn(async move |this, cx| {
                  cx.background_executor()
 diff --git a/app/src/ui/stage.rs b/app/src/ui/stage.rs
-index 4b4dcc55..ee9f5ed9 100644
+index bbc2f62c..f813445d 100644
 --- a/app/src/ui/stage.rs
 +++ b/app/src/ui/stage.rs
 @@ -275,8 +275,8 @@ impl Root {
@@ -91849,7 +92114,7 @@ index 75b86180..0e4f1b0e 100644
              self.stores.current_user.as_ref().map(|me| me.id),
              guild,
 diff --git a/app/src/ui/status_menu.rs b/app/src/ui/status_menu.rs
-index d9f799d8..01fe2fd4 100644
+index 13e4e268..f9af1698 100644
 --- a/app/src/ui/status_menu.rs
 +++ b/app/src/ui/status_menu.rs
 @@ -218,8 +218,8 @@ pub(super) struct CustomStatusModal {
@@ -91985,10 +92250,10 @@ index 843c981d..e8ecf85e 100644
          let all: Vec<(Id, bool)> = server.emojis.iter().map(|e| (e.id, e.available)).collect();
 diff --git a/app/src/ui/ui_desktop.rs b/app/src/ui/ui_desktop.rs
 new file mode 100644
-index 00000000..25e1f28c
+index 00000000..a00bdac9
 --- /dev/null
 +++ b/app/src/ui/ui_desktop.rs
-@@ -0,0 +1,21800 @@
+@@ -0,0 +1,22008 @@
 +// First screen: rail, channel list, user panel, header, messages, composer.
 +// Geometry and colors are from `design/dom/channel/text-darker-cozy.json`; every color is an official token.
 +
@@ -92073,6 +92338,7 @@ index 00000000..25e1f28c
 +mod chat_notices;
 +mod chat_skeleton;
 +mod checkpoint;
++mod checkpoint_data;
 +mod clips;
 +mod code_copy;
 +mod command_feedback;
@@ -92659,7 +92925,8 @@ index 00000000..25e1f28c
 +pub(crate) fn color(name: &str) -> Rgba {
 +    // Not in the pinned client: a plugin's colour scope (MessageLogger's deleted text, `plugin_hooks/message_logger.rs`).
 +    let name = plugin_hooks::scoped_token(name).unwrap_or(name);
-+    let colour = settings::client_theme::overlay(name)
++    let colour = crate::themes::color_override(name, theme())
++        .or_else(|| settings::client_theme::overlay(name))
 +        .or_else(|| plugin_hooks::client_theme::overlay(name, theme()))
 +        .or_else(|| settings::client_theme::high_contrast(name, theme()))
 +        .unwrap_or_else(|| rgba(theme().color(name)));
@@ -92990,6 +93257,9 @@ index 00000000..25e1f28c
 +    guild_guide_scroll: gpui::ScrollHandle,
 +    rail_scroll: gpui::ScrollHandle,
 +    sidebar_scroll: sidebar_scroll::SidebarScrollbar,
++    /// Channel id to scroll into view in the left channel list on the next sidebar render (e.g. clicking the active
++    /// voice channel name in the bottom-left Voice Connected panel).
++    pending_sidebar_scroll_channel: std::cell::Cell<Option<Id>>,
 +    dm_scroll: sidebar_scroll::SidebarScrollbar,
 +    /// The full-window Server Boost page (`boost_page.rs`).
 +    boost_page: Option<boost_page::BoostPage>,
@@ -93328,8 +93598,10 @@ index 00000000..25e1f28c
 +    conjure_workspace: Option<conjure_workspace::ConjureWorkspaceState>,
 +    /// Server-driven Nitro Announcement Modal Variant 1 (module 962263).
 +    premium_announcement_modal: Option<premium_announcement_modal::PremiumAnnouncementModalState>,
-+    /// Checkpoint 2026 full-screen interactive overlay (module 925433).
++    /// Checkpoint 2026 full-screen interactive overlay (module 925433 / 103254).
 +    checkpoint_2026: Option<checkpoint::CheckpointState>,
++    /// Avatar relaunch coachmark (`BUILD_A_BEAR_RELAUNCH_COACHMARK = 913`) shown after closing Checkpoint.
++    checkpoint_relaunch_coachmark: bool,
 +    /// Game Server Created / Updated celebratory success modal (module 978084).
 +    game_server_success_modal: Option<shop::game_server_success::GameServerSuccessModal>,
 +    /// Stream Privacy Code modal (module 773262, DAVE MLS stream epoch authenticator).
@@ -93791,6 +94063,8 @@ index 00000000..25e1f28c
 +    /// Friend currently followed by FollowVoiceUser.
 +    followed_voice_user: Option<crate::plugins::follow_voice_user::FollowedTarget>,
 +    pub ready: bool,
++    /// Bounded automatic retry count per channel after `Update::MessagesFailed`.
++    messages_retry_attempts: HashMap<Id, u8>,
 +    hydrated_from_cache: bool,
 +    /// Members the start cache brought (server, user): asked for again once the gateway is up, so none stays as the
 +    /// last run knew it.
@@ -93830,11 +94104,21 @@ index 00000000..25e1f28c
 +        // `beforeunload` (module 84046): quitting saves the open channel's text at once.
 +        cx.on_app_quit(|this, cx| {
 +            this.flush_draft(cx);
-+            async {}
++            this.flush_audio_sync();
++            crate::storage::flush();
++            let requests = this.requests.clone();
++            let executor = cx.background_executor().clone();
++            async move {
++                let deadline = std::time::Instant::now() + std::time::Duration::from_millis(1500);
++                while requests.settings_writes_pending() && std::time::Instant::now() < deadline {
++                    executor.timer(std::time::Duration::from_millis(25)).await;
++                }
++            }
 +        })
 +        .detach();
 +        cx.on_release(|this, cx| {
 +            this.flush_draft(cx);
++            this.flush_audio_sync();
 +            this.release_nameplates(cx);
 +            this.release_member_avatars(cx);
 +            this.release_inline_videos(cx);
@@ -93891,6 +94175,7 @@ index 00000000..25e1f28c
 +        })
 +        .detach();
 +        let persisted_full_view = voice_view::PersistedFullView::load();
++        let (self_mute, self_deaf) = local_audio::load_self_voice();
 +        Self {
 +            stores: {
 +                let mut stores = Stores::default();
@@ -93941,6 +94226,7 @@ index 00000000..25e1f28c
 +            guild_guide_scroll: gpui::ScrollHandle::new(),
 +            rail_scroll: gpui::ScrollHandle::new(),
 +            sidebar_scroll: Default::default(),
++            pending_sidebar_scroll_channel: std::cell::Cell::new(None),
 +            dm_scroll: sidebar_scroll::SidebarScrollbar::with_handle(home::home_sidebar_scroll()),
 +            boost_page: None,
 +            boost_apply: None,
@@ -94147,6 +94433,7 @@ index 00000000..25e1f28c
 +            conjure_workspace: None,
 +            premium_announcement_modal: None,
 +            checkpoint_2026: None,
++            checkpoint_relaunch_coachmark: false,
 +            game_server_success_modal: None,
 +            stream_privacy_code_modal: None,
 +            quest_bar_bounty: None,
@@ -94408,8 +94695,8 @@ index 00000000..25e1f28c
 +            modifier_record_tap: None,
 +            raw_modifiers: settings::RawModifierTrack::default(),
 +            ptt_down: false,
-+            self_mute: false,
-+            self_deaf: false,
++            self_mute,
++            self_deaf,
 +            vad: vad_permission::VadState::default(),
 +            speaking: HashSet::new(),
 +            texts: HashMap::new(),
@@ -94458,6 +94745,7 @@ index 00000000..25e1f28c
 +            copied_file_attachment: None,
 +            followed_voice_user: None,
 +            ready: false,
++            messages_retry_attempts: HashMap::new(),
 +            hydrated_from_cache: false,
 +            start_members: Vec::new(),
 +            start_member_list: None,
@@ -95062,6 +95350,9 @@ index 00000000..25e1f28c
 +                ) {
 +                    self.call_timer_observe(cx);
 +                }
++                if matches!(name.as_str(), "READY" | "STATE_UPDATE") {
++                    self.prefetch_checkpoint_coachmark(cx);
++                }
 +                self.official_messages.dispatch(&name, &data);
 +                self.birthday_dispatch(&name, &data);
 +                self.tutorial_tips.dispatch(&name, &data);
@@ -95069,8 +95360,9 @@ index 00000000..25e1f28c
 +                self.channel_info_check();
 +                // Another session changed the status or the custom status: the account's own presence follows.
 +                if name == "USER_SETTINGS_PROTO_UPDATE" {
-+                    // Another session's change (`nC(!0)`); the answer to our own write (`wasSaved`) is ours already.
-+                    if data["wasSaved"] != true {
++                    // Another session's change (`nC(!0)`); the answer to our own write (`wasSaved`) is ours already,
++                    // and partial updates without field 16 (`audio_context_settings`) must not prune local volumes.
++                    if local_audio::proto_update_should_sync_audio(&data) {
 +                        self.account_audio_changed(true);
 +                    }
 +                    self.keep_settings_for_start();
@@ -95494,6 +95786,7 @@ index 00000000..25e1f28c
 +                let hooked = self.plugins_loaded_page(channel, true, false, &page);
 +                let for_open = Some(channel) == self.channel;
 +                let anchor = for_open.then(|| self.scroll_anchor()).flatten();
++                self.messages_retry_attempts.remove(&channel);
 +                self.stores.load_messages_since(
 +                    channel,
 +                    hooked.as_ref().unwrap_or(&page),
@@ -95524,13 +95817,18 @@ index 00000000..25e1f28c
 +                }
 +                self.kb_sync_hooks();
 +            }
-+            Update::MessagesLoaded { spec, page } => self.window_loaded(spec, page, cx),
++            Update::MessagesLoaded { spec, page } => {
++                self.messages_retry_attempts.remove(&spec.channel);
++                self.window_loaded(spec, page, cx);
++            }
 +            Update::MessagesFailed { channel } => {
 +                self.stores.messages_failed(channel);
 +                // The open channel's first page failed: the first content is as in as it will get, so the
 +                // connecting screen ends (`splash_check` runs after every update).
 +                if Some(channel) == self.channel {
 +                    self.ready = true;
++                    regions::wake_kinds(cx, &[regions::Kind::Messages]);
++                    self.schedule_messages_retry(channel, cx);
 +                }
 +                cx.notify();
 +            }
@@ -95571,16 +95869,17 @@ index 00000000..25e1f28c
 +            Update::SettingsWritten(answer) => {
 +                // The last write was answered: what the server holds now, the changes of other sessions that were
 +                // left out in between included. Merged, since everything this app wrote is in it already.
-+                if let Some(proto) = answer
-+                    && !self.requests.settings_writes_pending()
-+                {
-+                    self.apply_update(
-+                        Update::Dispatch {
-+                            name: "USER_SETTINGS_PROTO_UPDATE".to_owned(),
-+                            data: serde_json::json!({"settings": {"type": 1, "proto": proto}, "partial": true, "wasSaved": true}),
-+                        },
-+                        cx,
-+                    );
++                if !self.requests.settings_writes_pending() {
++                    self.audio_writes_settled();
++                    if let Some(proto) = answer {
++                        self.apply_update(
++                            Update::Dispatch {
++                                name: "USER_SETTINGS_PROTO_UPDATE".to_owned(),
++                                data: serde_json::json!({"settings": {"type": 1, "proto": proto}, "partial": true, "wasSaved": true}),
++                            },
++                            cx,
++                        );
++                    }
 +                }
 +            }
 +            Update::Fetched { key, body } => {
@@ -95755,6 +96054,7 @@ index 00000000..25e1f28c
 +                    || self.review_db_fetched(&key, &body, cx)
 +                    || self.dragify_fetched(&key, &body, cx)
 +                    || self.font_loader_fetched(&key, &body, cx)
++                    || self.themes_fetched(&key, &body, cx)
 +                    || self.keyboard_navigation_fetched(&key, &body, cx)
 +                    || self.rich_presence_fetched(&key, &body, cx)
 +                    || self.shiki_fetched(&key, &body, cx)
@@ -95866,6 +96166,9 @@ index 00000000..25e1f28c
 +                    return;
 +                }
 +                if self.handle_game_gift_redeem_response(&key, &body, cx) {
++                    return;
++                }
++                if self.handle_checkpoint_response(&key, &body, cx) {
 +                    return;
 +                }
 +                if key == billing_address::BILLING_INVOICE_KEY {
@@ -99163,6 +99466,132 @@ index 00000000..25e1f28c
 +        )
 +    }
 +
++    /// Schedules a bounded automatic retry (`2s`, `5s`, `12s`) when loading the currently open channel's first page
++    /// fails, so transient network/TLS hiccups recover without stranding the chat on a blank pane.
++    fn schedule_messages_retry(&mut self, channel: Id, cx: &mut Context<Self>) {
++        if cfg!(test) || crate::storage::is_capture_run() {
++            return;
++        }
++        if self
++            .stores
++            .messages
++            .get(&channel)
++            .is_some_and(|list| !list.is_empty())
++        {
++            return;
++        }
++        const DELAYS_SECS: [u64; 3] = [2, 5, 12];
++        let attempt = self.messages_retry_attempts.entry(channel).or_insert(0);
++        let Some(&delay_secs) = DELAYS_SECS.get(usize::from(*attempt)) else {
++            return;
++        };
++        *attempt = attempt.saturating_add(1);
++        cx.spawn(async move |this, cx| {
++            cx.background_executor()
++                .timer(std::time::Duration::from_secs(delay_secs))
++                .await;
++            let _ = this.update(cx, |this, cx| {
++                if this.channel != Some(channel) {
++                    return;
++                }
++                let still_empty = this
++                    .stores
++                    .messages
++                    .get(&channel)
++                    .is_none_or(Vec::is_empty);
++                let still_failed = this
++                    .stores
++                    .windows
++                    .get(&channel)
++                    .is_some_and(|window| window.error && !window.loading_more);
++                if still_empty && still_failed {
++                    this.begin_messages_retry(channel, cx);
++                }
++            });
++        })
++        .detach();
++    }
++
++    fn begin_messages_retry(&mut self, channel: Id, cx: &mut Context<Self>) {
++        let window = self.stores.windows.entry(channel).or_default();
++        window.error = false;
++        window.loading_more = true;
++        let _ = self.requests.send(Request::LoadMessages { channel });
++        regions::wake_kinds(cx, &[regions::Kind::Messages]);
++        cx.notify();
++    }
++
++    /// Manual "Try again" action from the message load error state.
++    pub(super) fn retry_load_messages(&mut self, channel: Id, cx: &mut Context<Self>) {
++        self.messages_retry_attempts.remove(&channel);
++        self.begin_messages_retry(channel, cx);
++    }
++
++    /// Centered load-error state with a Retry button shown when a channel's initial message page failed and no
++    /// messages are loaded, so the message pane never stays an unrecoverable blank area.
++    pub(super) fn messages_load_error(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
++        let channel = self.channel?;
++        let window = self.stores.windows.get(&channel)?;
++        if !window.error || window.loading_more {
++            return None;
++        }
++        if self
++            .stores
++            .messages
++            .get(&channel)
++            .is_some_and(|list| !list.is_empty())
++        {
++            return None;
++        }
++        Some(
++            div()
++                .parity("messages-load-error")
++                .absolute()
++                .inset_0()
++                .flex()
++                .flex_col()
++                .items_center()
++                .justify_center()
++                .gap(px(12.))
++                .px(px(24.))
++                .child(
++                    div()
++                        .text_size(px(16.))
++                        .line_height(px(20.))
++                        .font_weight(FontWeight(600.))
++                        .text_color(color("--text-default"))
++                        .child(dc_intl::t("1zUvlw")),
++                )
++                .child(
++                    div()
++                        .id(gpui::SharedString::from(format!(
++                            "messages-load-retry-{channel}"
++                        )))
++                        .h(px(36.))
++                        .px(px(16.))
++                        .rounded(px(8.))
++                        .border_1()
++                        .border_color(color("--control-secondary-border-default"))
++                        .bg(color("--control-secondary-background-default"))
++                        .hover(|style| style.bg(color("--control-secondary-background-hover")))
++                        .flex()
++                        .items_center()
++                        .justify_center()
++                        .cursor_pointer()
++                        .text_size(px(14.))
++                        .line_height(px(18.))
++                        .font_weight(FontWeight(500.))
++                        .text_color(color("--control-secondary-text-default"))
++                        .child(dc_intl::t("hxmQ/e"))
++                        .on_click(cx.listener(move |this, _, _, cx| {
++                            cx.stop_propagation();
++                            this.retry_load_messages(channel, cx);
++                        })),
++                )
++                .into_any_element(),
++        )
++    }
++
 +    fn rebuild_rows(&mut self) {
 +        let epoch = self.row_height_epoch();
 +        if self.row_heights_epoch != Some(epoch) {
@@ -101020,6 +101449,7 @@ index 00000000..25e1f28c
 +                .children(self.server_search_button(cx))
 +                .children(self.ghosted_rail_indicator(cx))
 +                .children(self.favorites_tile(cx))
++                .children(self.checkpoint_rail_tile(cx))
 +                .children(self.unread_dm_rail(cx))
 +                .child(
 +                    div()
@@ -101856,6 +102286,8 @@ index 00000000..25e1f28c
 +            top_content_height -= SECTION_DIVIDER_HEIGHT;
 +        }
 +        let mut sidebar_items: Vec<(f32, f32, bool, bool)> = Vec::new();
++        let pending_scroll = self.pending_sidebar_scroll_channel.get();
++        let mut pending_scroll_span: Option<(f32, f32)> = None;
 +        self.tutorial_sidebar_begin();
 +        let rows: Vec<AnyElement> = guild
 +            .map(|guild| {
@@ -101946,6 +102378,9 @@ index 00000000..25e1f28c
 +                        if unread || mentions > 0 {
 +                            sidebar_items.push((y, y + h, unread, mentions > 0));
 +                        }
++                        if pending_scroll == Some(row.id) {
++                            pending_scroll_span = Some((y, y + h));
++                        }
 +                        y += h;
 +                    }
 +                    if row.kind == ChannelKind::Text || row.is_forum() {
@@ -102009,6 +102444,23 @@ index 00000000..25e1f28c
 +            .unwrap_or_default();
 +        let view_h = f32::from(self.sidebar_scroll.handle.bounds().size.height);
 +        let max_scroll = f32::from(self.sidebar_scroll.handle.max_offset().y);
++        if view_h > 1. {
++            if let Some((row_top, row_bottom)) = pending_scroll_span {
++                self.pending_sidebar_scroll_channel.set(None);
++                if let Some(target_y) = voice_panel::sidebar_channel_scroll_target(
++                    row_top,
++                    row_bottom,
++                    raw_scroll_y,
++                    view_h,
++                ) {
++                    self.sidebar_scroll
++                        .handle
++                        .set_offset(gpui::point(px(0.), px(-target_y)));
++                }
++            } else if pending_scroll.is_some() {
++                self.pending_sidebar_scroll_channel.set(None);
++            }
++        }
 +        let (top_bar, bottom_bar) = if view_h > 1. && max_scroll > 0.5 {
 +            let scroll_y = raw_scroll_y.clamp(0., max_scroll);
 +            let mut top_mentions = false;
@@ -102644,11 +103096,12 @@ index 00000000..25e1f28c
 +        // Module 993382 draws `useMicrophoneLottie(muted ? "unmute" : "mute")` and
 +        // `useDeafenLottie(deafened ? "undeafen" : "deafen")` (348858), the hover events on the button.
 +        let ptt_indicator = self.call.is_some() && self.kb_push_to_talk();
-+        let self_speaking = self
-+            .stores
-+            .current_user
-+            .as_ref()
-+            .is_some_and(|me| self.speaking.contains(&me.id));
++        let self_speaking = !self.engine_mute()
++            && self
++                .stores
++                .current_user
++                .as_ref()
++                .is_some_and(|me| self.speaking.contains(&me.id));
 +        let toggle = |anim: lottie_icon::Anim,
 +                      state: &'static str,
 +                      muted: bool,
@@ -109822,6 +110275,7 @@ index 00000000..25e1f28c
 +        // Not in the pinned client: VoiceStats follows its own switch (`plugin_hooks/voice_stats.rs`).
 +        self.voice_stats_observe(cx);
 +        self.font_loader_ensure_registered(window);
++        self.themes_sync_runtime(window, cx);
 +        self.shiki_ensure_custom_theme();
 +        self.rich_presence_ensure_poller(cx);
 +        dc_gateway::set_json_encoding(equi_tweaks_json_gateway());
@@ -110042,6 +110496,7 @@ index 00000000..25e1f28c
 +                    settings::client_theme::active().map(|swatch| swatch.name),
 +                    settings::client_theme::previewing(),
 +                    settings::client_theme::generation(),
++                    crate::themes::generation(),
 +                    self.pref_index(settings::prefs::TIME_FORMAT, 0),
 +                    dc_intl::generation(),
 +                    self.combined_sidebar_width().to_bits(),
@@ -110481,6 +110936,19 @@ index 00000000..25e1f28c
 +                    this.picker = None;
 +                    this.skin_menu = false;
 +                    window.focus(&this.focus, cx);
++                    cx.notify();
++                    cx.stop_propagation();
++                    return;
++                }
++                // Topmost link/download confirmation dialogs ("Leaving Discord", "Dangerous Website Ahead",
++                // "Potential Dangerous Download") sit above profiles, popouts, settings, and shop modals,
++                // so Escape must close them first before dismissing anything underneath.
++                if keys.key == "escape" && this.leaving.take().is_some() {
++                    cx.notify();
++                    cx.stop_propagation();
++                    return;
++                }
++                if keys.key == "escape" && this.graphic_dialog_escape() {
 +                    cx.notify();
 +                    cx.stop_propagation();
 +                    return;
@@ -111173,7 +111641,9 @@ index 00000000..25e1f28c
 +            .flex()
 +            .flex_col()
 +            .font_family(
-+                plugin_hooks::font_loader::active_ui_font().unwrap_or_else(|| SANS.to_owned()),
++                crate::themes::active_ui_font(theme())
++                    .or_else(plugin_hooks::font_loader::active_ui_font)
++                    .unwrap_or_else(|| SANS.to_owned()),
 +            )
 +            // The locale's `--font-primary` after gg sans (`crate::intl`).
 +            .map(|mut root| {
@@ -111184,7 +111654,7 @@ index 00000000..25e1f28c
 +            .text_size(px(16.))
 +            .line_height(px(22.))
 +            .text_color(color("--text-default"))
-+            .bg(if settings::client_theme::active().is_some() {
++            .bg(if settings::client_theme::active().is_some() || crate::themes::has_backdrop() {
 +                gpui::rgba(0)
 +            } else {
 +                color("--background-base-lowest")
@@ -112192,6 +112662,7 @@ index 00000000..25e1f28c
 +            .children(self.activity_dialog_layer(cx))
 +            .children(self.update_dialog_layer(cx))
 +            .children(self.oauth_layer(window, cx))
++            .children(self.frame_activity_stage_layer(cx))
 +            .children(self.activity_pip_layer(window, cx))
 +            .children(self.video_pip_layer(window, cx))
 +            .children(self.notify_menu(window, cx))
@@ -112204,7 +112675,7 @@ index 00000000..25e1f28c
 +            .children(self.remediation_modal(cx))
 +            .children(self.report_modal(cx))
 +            .children(self.custom_reminder_modal(cx))
-+            .children(self.interaction_modal(cx))
++            .children(self.interaction_modal(window, cx))
 +            .children(self.interaction_iframe_modal(window, cx))
 +            .children(self.status_popout_layer(window, cx))
 +            .children(self.custom_status_modal(cx))
@@ -112290,6 +112761,8 @@ index 00000000..25e1f28c
 +            .children(self.powerup_coachmark_layer(cx))
 +            .children(self.safety_flows_modal_layer(cx))
 +            .children(self.conjure_workspace_layer(cx))
++            .children(self.checkpoint_coachmark_layer(cx))
++            .children(self.checkpoint_relaunch_coachmark_layer(cx))
 +            .children(self.checkpoint_2026_layer(cx))
 +            .children(self.game_server_success_modal_layer(cx))
 +            .children(self.spotify_premium_layer(cx))
@@ -113844,7 +114317,7 @@ index 0578bdf7..43932958 100644
  }
  
 diff --git a/app/src/ui/update_splash.rs b/app/src/ui/update_splash.rs
-index 4f86d165..093f71e4 100644
+index 4fec03b6..9ca57008 100644
 --- a/app/src/ui/update_splash.rs
 +++ b/app/src/ui/update_splash.rs
 @@ -26,7 +26,8 @@ use gpui::{
@@ -114052,7 +114525,7 @@ index 76e94150..1ffb1110 100644
          let key = (42, VideoSource::Stream(42));
          assert!(!slots.accepts(&key, 1), "missing slot rejects completion");
 diff --git a/app/src/ui/voice.rs b/app/src/ui/voice.rs
-index dff3ce9e..d9b55453 100644
+index 8d6f66b5..6c508892 100644
 --- a/app/src/ui/voice.rs
 +++ b/app/src/ui/voice.rs
 @@ -2,6 +2,15 @@
@@ -114143,7 +114616,7 @@ index dff3ce9e..d9b55453 100644
              ever_connected: true,
              ever_multi: true,
              used_background: false,
-@@ -775,11 +784,21 @@ impl Root {
+@@ -776,11 +785,21 @@ impl Root {
              rtc_connection_id: call.rtc_connection_id.clone(),
              report_no_route: call.retry.report_no_route(),
          };
@@ -114165,7 +114638,7 @@ index dff3ce9e..d9b55453 100644
      }
  
      pub(super) fn on_voice_event(
-@@ -812,10 +831,10 @@ impl Root {
+@@ -813,10 +832,10 @@ impl Root {
                      call.connected = true;
                      call.ever_connected = true;
                      call.connected_at
@@ -114178,7 +114651,7 @@ index dff3ce9e..d9b55453 100644
                  }
                  // `RTC_CONNECTION_STATE` runs PermissionVADStore's check (`vad_permission.rs`).
                  self.sync_vad_permission();
-@@ -856,7 +875,7 @@ impl Root {
+@@ -857,7 +876,7 @@ impl Root {
              dc_voice::Event::Ping { ms } => {
                  if let Some(call) = self.call.as_mut() {
                      call.stats.ping(ms);
@@ -114187,7 +114660,7 @@ index dff3ce9e..d9b55453 100644
                  }
                  super::voice_panel::rtc_debug::ingest_call_rtc_stats(self, cx);
              }
-@@ -2744,7 +2763,8 @@ mod session_tests {
+@@ -2768,7 +2787,8 @@ mod session_tests {
          AfterFailedWait, AfterMoveWait, REJOIN_CUTOFF, after_failed_wait, after_move_wait,
          rejoin_timed_out, taken_elsewhere,
      };
@@ -114197,7 +114670,7 @@ index dff3ce9e..d9b55453 100644
  
      #[test]
      fn unexpected_failed_disconnect_keeps_retrying_on_the_stored_server() {
-@@ -2819,7 +2839,10 @@ mod session_tests {
+@@ -2843,7 +2863,10 @@ mod session_tests {
  #[cfg(test)]
  mod stream_row_tests {
      use super::{source_color, source_letter, stream_quality_line, stream_titles};
@@ -114246,7 +114719,7 @@ index 6bf18bc7..bb50bbcb 100644
  /// A new bar of the live waveform every 48 ms, each easing `u += (N - u) * 0.45` towards its level.
  const REC_BAR_STEP_MS: f64 = 48.;
 diff --git a/app/src/ui/voice_panel.rs b/app/src/ui/voice_panel.rs
-index 5aa22ed3..d750080a 100644
+index 4c09fd7b..163fbe92 100644
 --- a/app/src/ui/voice_panel.rs
 +++ b/app/src/ui/voice_panel.rs
 @@ -5,6 +5,10 @@
@@ -114317,7 +114790,7 @@ index 0c43acfc..67b64fd9 100644
  use super::ping_graph::{self, Sample};
  use super::{now_ms, short_hostname};
 diff --git a/app/src/ui/voice_user_popout.rs b/app/src/ui/voice_user_popout.rs
-index a9c60b1a..7a9ee2fe 100644
+index ae423484..a8850628 100644
 --- a/app/src/ui/voice_user_popout.rs
 +++ b/app/src/ui/voice_user_popout.rs
 @@ -7,6 +7,9 @@
@@ -114605,7 +115078,7 @@ index f3283e35..0f6f692e 100644
          let other: Key = (20, VideoSource::Stream(20));
  
 diff --git a/app/src/ui/voice_view.rs b/app/src/ui/voice_view.rs
-index 58d28403..ebcbd62a 100644
+index 1efe0f5b..6f3e5c45 100644
 --- a/app/src/ui/voice_view.rs
 +++ b/app/src/ui/voice_view.rs
 @@ -3,6 +3,9 @@
@@ -117500,7 +117973,7 @@ index 00000000..00428913
 +    }
 +}
 diff --git a/app/src/ui/web_frames.rs b/app/src/ui/web_frames.rs
-index 31e82d88..a358e200 100644
+index 1b88944c..b0045cfd 100644
 --- a/app/src/ui/web_frames.rs
 +++ b/app/src/ui/web_frames.rs
 @@ -22,7 +22,12 @@
@@ -117629,10 +118102,10 @@ index 31e82d88..a358e200 100644
  /// grid inside. A layer that overlaps a box's edge for this length or more, holds one of its corners, or lies inside it
  /// with both sides this long or more is found; every mouse-blocking layer of the app (menus from 144 wide, popouts,
 diff --git a/app/src/updater.rs b/app/src/updater.rs
-index 37deb271..834232db 100644
+index c85e13cf..aa656724 100644
 --- a/app/src/updater.rs
 +++ b/app/src/updater.rs
-@@ -494,6 +494,7 @@ pub fn is_offer(current: &Version, offered: &Version, channel: Channel) -> bool
+@@ -511,6 +511,7 @@ pub fn is_offer(current: &Version, offered: &Version, channel: Channel) -> bool
      }
  }
  
@@ -117640,7 +118113,7 @@ index 37deb271..834232db 100644
  fn build_client(feed: &Url, policy: Policy) -> Result<reqwest::Client> {
      let feed = feed.clone();
      // The plain client (`dc_http::plain`): a browser user agent and nothing of the Discord identity, no referer.
-@@ -519,6 +520,16 @@ fn build_client(feed: &Url, policy: Policy) -> Result<reqwest::Client> {
+@@ -536,6 +537,16 @@ fn build_client(feed: &Url, policy: Policy) -> Result<reqwest::Client> {
          .context("could not build the update client")
  }
  
@@ -117657,7 +118130,7 @@ index 37deb271..834232db 100644
  async fn read_limited(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>> {
      let mut body = Vec::new();
      while let Some(chunk) = response.chunk().await? {
-@@ -530,6 +541,17 @@ async fn read_limited(mut response: reqwest::Response, limit: usize) -> Result<V
+@@ -547,6 +558,17 @@ async fn read_limited(mut response: reqwest::Response, limit: usize) -> Result<V
      Ok(body)
  }
  
@@ -117675,7 +118148,7 @@ index 37deb271..834232db 100644
  /// Fetches the feed. 404 and 410 are "no update"; any other failure is an error the caller only logs.
  #[cfg(test)]
  pub async fn check(
-@@ -579,11 +601,16 @@ pub async fn check_offer(
+@@ -596,11 +618,16 @@ pub async fn check_offer(
          if !status.is_success() {
              bail!("the update feed answered {status}");
          }
@@ -117692,7 +118165,7 @@ index 37deb271..834232db 100644
          let body = read_limited(response, MAX_FEED_BYTES).await?;
          if let (Some(etag), Ok(mut last)) = (etag, LAST_FEED.lock()) {
              *last = Some((feed.clone(), etag, body.clone()));
-@@ -709,8 +736,12 @@ async fn fetch_into(
+@@ -726,8 +753,12 @@ async fn fetch_into(
          // A complete partial file: nothing to fetch, the caller verifies it.
          return Ok(());
      }
@@ -117707,7 +118180,7 @@ index 37deb271..834232db 100644
      }
      fetch_single(client, manifest, part, have, progress).await
  }
-@@ -724,16 +755,24 @@ async fn fetch_single(
+@@ -741,16 +772,24 @@ async fn fetch_single(
  ) -> Result<(), Fetch> {
      let mut request = client.get(manifest.url.clone());
      if have > 0 {
@@ -117733,7 +118206,7 @@ index 37deb271..834232db 100644
          if !starts_here {
              return Err(Fetch::Restart);
          }
-@@ -754,6 +793,7 @@ async fn fetch_single(
+@@ -771,6 +810,7 @@ async fn fetch_single(
      )))
  }
  
@@ -117741,7 +118214,7 @@ index 37deb271..834232db 100644
  fn content_range_matches(response: &reqwest::Response, start: u64, end: u64, total: u64) -> bool {
      response
          .headers()
-@@ -762,6 +802,7 @@ fn content_range_matches(response: &reqwest::Response, start: u64, end: u64, tot
+@@ -779,6 +819,7 @@ fn content_range_matches(response: &reqwest::Response, start: u64, end: u64, tot
          .is_some_and(|value| value == format!("bytes {start}-{end}/{total}"))
  }
  
@@ -117749,7 +118222,7 @@ index 37deb271..834232db 100644
  async fn read_range_body(
      mut response: reqwest::Response,
      expected_len: usize,
-@@ -800,6 +841,7 @@ async fn read_range_body(
+@@ -817,6 +858,7 @@ async fn read_range_body(
      Ok(buf)
  }
  
@@ -117757,7 +118230,7 @@ index 37deb271..834232db 100644
  struct RangeFetch<'a> {
      client: &'a reqwest::Client,
      url: &'a Url,
-@@ -808,6 +850,7 @@ struct RangeFetch<'a> {
+@@ -825,6 +867,7 @@ struct RangeFetch<'a> {
      progress: &'a dyn Fn(u64, u64),
  }
  
@@ -117765,7 +118238,7 @@ index 37deb271..834232db 100644
  async fn fetch_range_chunk(
      ctx: &RangeFetch<'_>,
      idx: usize,
-@@ -880,6 +923,7 @@ async fn fetch_range_chunk(
+@@ -897,6 +940,7 @@ async fn fetch_range_chunk(
      })))
  }
  
@@ -117773,7 +118246,7 @@ index 37deb271..834232db 100644
  async fn fetch_parallel(
      client: &reqwest::Client,
      manifest: &Manifest,
-@@ -1025,6 +1069,7 @@ async fn fetch_parallel(
+@@ -1042,6 +1086,7 @@ async fn fetch_parallel(
      Ok(())
  }
  
@@ -117781,7 +118254,7 @@ index 37deb271..834232db 100644
  async fn stream(
      mut response: reqwest::Response,
      file: std::fs::File,
-@@ -1062,6 +1107,34 @@ async fn stream(
+@@ -1079,6 +1124,34 @@ async fn stream(
      Ok(())
  }
  
@@ -117816,7 +118289,7 @@ index 37deb271..834232db 100644
  /// Removes everything in `dir` except `keep` (a finished file and its partial one) and the notes the launch reads
  /// (`launch::is_note`).
  fn sweep(dir: &Path, keep: &[PathBuf]) {
-@@ -1458,8 +1531,8 @@ pub fn attach(sender: UnboundedSender<Update>) {
+@@ -1475,8 +1548,8 @@ pub fn attach(sender: UnboundedSender<Update>) {
                          if requested || CHECK_REQUESTS.begin() {
                              set_status(|status| status.checking = true);
                              let outcome = cycle().await;
@@ -120881,10 +121354,10 @@ index 00000000..3ccaca87
 +    }
 +}
 diff --git a/crates/dc-http/src/lib.rs b/crates/dc-http/src/lib.rs
-index de52678b..7b23fc00 100644
+index 3a17ae71..5b147e09 100644
 --- a/crates/dc-http/src/lib.rs
 +++ b/crates/dc-http/src/lib.rs
-@@ -1774,7 +1774,9 @@ impl Client {
+@@ -2164,7 +2164,9 @@ impl Client {
  
      /// [`Client::fetch_public`] with how the answer came: the client, the HTTP version, whether a redirect was
      /// followed and when the headers arrived.
@@ -120895,7 +121368,7 @@ index de52678b..7b23fc00 100644
          if plain::is_discord_url(url) {
              return self.fetch_public_hedged(url, DEFAULT_CDN_HEDGE).await;
          }
-@@ -1787,8 +1789,10 @@ impl Client {
+@@ -2177,8 +2179,10 @@ impl Client {
      pub async fn fetch_public_hedged(
          &self,
          url: &str,
@@ -120907,7 +121380,7 @@ index de52678b..7b23fc00 100644
          if !plain::is_discord_url(url) {
              return self.fetch_plain_timed(url).await;
          }
-@@ -1853,7 +1857,9 @@ impl Client {
+@@ -2272,7 +2276,9 @@ impl Client {
                  .is_some_and(|length| length > limit as u64)
                  .then_some(LimitedGet::TooLarge)
          }
@@ -120916,9 +121389,9 @@ index de52678b..7b23fc00 100644
 +        let media = plain::media_target(url);
 +        let url = media.as_deref().unwrap_or(url);
          if plain::is_discord_url(url) {
-             let target = dc_proto::replay::rewrite(url).into_owned();
-             let (slot, generation, response) = self
-@@ -1891,8 +1897,10 @@ impl Client {
+             let effective = self.effective_public_url(url).into_owned();
+             let target = dc_proto::replay::rewrite(&effective).into_owned();
+@@ -2311,8 +2317,10 @@ impl Client {
      pub async fn fetch_public_conditional(
          &self,
          url: &str,
@@ -121168,7 +121641,7 @@ index 00000000..1fd7e109
 +}
 \ No newline at end of file
 diff --git a/crates/dc-proto/src/identity.rs b/crates/dc-proto/src/identity.rs
-index e5e7be72..f6a43c05 100644
+index 57f9be4c..3fc4f227 100644
 --- a/crates/dc-proto/src/identity.rs
 +++ b/crates/dc-proto/src/identity.rs
 @@ -97,7 +97,15 @@ fn os_versions() -> (String, String, String) {
@@ -121189,7 +121662,7 @@ index e5e7be72..f6a43c05 100644
  
  /// The bits libdiscore's `generateLaunchSignature` never sets in the official client: 200 signatures it made in a
 diff --git a/crates/dc-proto/src/pin.rs b/crates/dc-proto/src/pin.rs
-index 4f7713a5..e4e5f61b 100644
+index 801bcefe..e4e78e39 100644
 --- a/crates/dc-proto/src/pin.rs
 +++ b/crates/dc-proto/src/pin.rs
 @@ -13,10 +13,10 @@ pub const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWeb
@@ -121270,7 +121743,7 @@ index c9a3a664..deb33a80 100644
  /// `B5` (module 513461).
  pub const SUBMITTED: &str = "SUBMITTED";
 diff --git a/crates/dc-state/src/lib.rs b/crates/dc-state/src/lib.rs
-index e138b31c..680ad8d9 100644
+index 19d396a8..92c54c61 100644
 --- a/crates/dc-state/src/lib.rs
 +++ b/crates/dc-state/src/lib.rs
 @@ -72,7 +72,16 @@ use chrono::{DateTime, Local, Utc};
