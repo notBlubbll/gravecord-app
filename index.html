@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>gravecord — Spacebar web demo</title>
+    <style>
+      html, body, canvas { margin: 0; padding: 0; width: 100%; height: 100%; display: block; }
+      body { background: #0b0b0f; }
+      #login {
+        position: fixed; inset: 0; z-index: 10;
+        display: flex; align-items: center; justify-content: center;
+        background: #0b0b0f; color: #f2f3f5;
+        font-family: "gg sans", "IBM Plex Sans", system-ui, sans-serif;
+      }
+      #login .card {
+        width: 380px; padding: 28px; border-radius: 12px;
+        background: #1e1f22; box-shadow: 0 8px 30px rgba(0, 0, 0, .55);
+      }
+      #login h1 { margin: 0 0 6px; font-size: 22px; font-weight: 700; }
+      #login h2 { margin: 0 0 6px; font-size: 20px; font-weight: 700; text-align: center; }
+      #login p { margin: 0 0 18px; font-size: 13px; line-height: 18px; color: #b5bac1; }
+      #login label { display: block; margin: 12px 0 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; color: #b5bac1; }
+      #login input[type=text], #login input[type=password], #login input[type=email] {
+        width: 100%; box-sizing: border-box; padding: 10px 11px; border-radius: 4px;
+        border: 1px solid #1e1f22; background: #111214; color: #f2f3f5; font-size: 14px;
+      }
+      #login input:focus { outline: none; border-color: #5865f2; }
+      #login button {
+        width: 100%; margin-top: 14px; padding: 10px 11px; border: 0; border-radius: 4px;
+        background: #5865f2; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer;
+      }
+      #login button:hover { background: #4752c4; }
+      #login button:disabled { background: #3f4147; cursor: default; }
+      #login button.secondary { background: #4e5058; }
+      #login button.secondary:hover { background: #5d6069; }
+      #login .divider { display: flex; align-items: center; gap: 10px; margin: 20px 0 6px; color: #87898c; font-size: 11px; text-transform: uppercase; }
+      #login .divider::before, #login .divider::after { content: ""; flex: 1; height: 1px; background: #3f4147; }
+      #login-status { min-height: 16px; margin-top: 12px; font-size: 12px; color: #f23f43; }
+      #login .hint { margin-top: 14px; font-size: 11px; line-height: 16px; color: #87898c; }
+      #login .hint code { color: #dbdee1; }
+      #login .meta { margin-top: 10px; font-size: 11px; color: #87898c; }
+      #login .switch { margin-top: 12px; font-size: 12px; color: #b5bac1; }
+      #login .switch a { color: #00a8fc; cursor: pointer; }
+      #login .consent { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-size: 11px; line-height: 16px; color: #87898c; }
+      #login .consent input { margin-top: 2px; }
+      #mfa-sub { text-align: center; margin: 8px 0 0; font-size: 16px; font-weight: 600; color: #f2f3f5; }
+      #mfa-body { margin-top: 18px; }
+      #mfa-body .mfa-item { width: 100%; text-align: left; margin-top: 8px; background: #2b2d31; border: 1px solid #3f4147; }
+      #mfa-body .mfa-item:hover { background: #35373c; }
+      #mfa-body .mfa-text { text-align: center; font-size: 15px; line-height: 20px; color: #dbdee1; margin: 0 0 8px; }
+      #mfa-body .mfa-note { text-align: center; font-size: 13px; line-height: 18px; color: #b5bac1; margin: 0 0 8px; }
+      #mfa-body .mfa-count { color: #f2f3f5; font-weight: 700; }
+      #mfa-body .mfa-otp { display: flex; justify-content: center; gap: 8px; margin: 6px 0 10px; }
+      #mfa-body .mfa-otp input {
+        flex: 1 1 0; min-width: 0; max-width: 44px; height: 52px; box-sizing: border-box; padding: 0;
+        text-align: center; border-radius: 6px; border: 1px solid #3f4147; background: #111214;
+        color: #f2f3f5; font-size: 22px; font-weight: 600;
+      }
+      #mfa-body .mfa-otp input:focus { outline: none; border-color: #5865f2; box-shadow: 0 0 0 2px rgba(88, 101, 242, .3); }
+      .mfa-error { min-height: 16px; margin-top: 10px; text-align: center; font-size: 13px; color: #f23f43; }
+      .hidden { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div id="login">
+      <form class="card" id="login-form" autocomplete="off">
+        <h1>gravecord <span style="color:#87898c;font-weight:600">web demo</span></h1>
+        <p>
+          The real desktop client compiled to WebAssembly, running against the
+          <a style="color:#00a8fc" href="https://rory.server.spacebar.chat" target="_blank" rel="noreferrer">rory Spacebar instance</a>.
+        </p>
+
+        <div id="pane-login">
+          <label for="username">Email or username</label>
+          <input id="username" name="username" type="text" autocomplete="username" />
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" />
+          <button type="button" id="password-button">Log In</button>
+          <div class="switch">Need an account? <a id="to-register">Register</a></div>
+        </div>
+
+        <div id="pane-mfa" class="hidden">
+          <h2>Multi-Factor Authentication</h2>
+          <p id="mfa-sub"></p>
+          <div id="mfa-body"></div>
+          <div id="mfa-error" class="mfa-error"></div>
+          <div class="switch"><a id="mfa-back">Back</a></div>
+        </div>
+
+        <div id="pane-register" class="hidden">
+          <label for="reg-username">Username</label>
+          <input id="reg-username" name="reg-username" type="text" autocomplete="username" />
+          <label for="reg-email">Email</label>
+          <input id="reg-email" name="reg-email" type="email" autocomplete="email" />
+          <label for="reg-password">Password</label>
+          <input id="reg-password" name="reg-password" type="password" autocomplete="new-password" />
+          <div class="consent">
+            <input id="reg-consent" type="checkbox" />
+            <label for="reg-consent" style="margin:0;text-transform:none;font-weight:400;font-size:11px;line-height:16px">
+              I agree to the instance's terms and privacy policy.
+            </label>
+          </div>
+          <button type="button" id="register-button">Create Account</button>
+          <div class="switch">Already have an account? <a id="to-login">Log In</a></div>
+        </div>
+
+        <div id="pane-token">
+          <div class="divider">or</div>
+          <label for="token">Account token</label>
+          <input id="token" name="token" type="text" autocomplete="off" spellcheck="false" />
+          <button type="button" id="token-button">Sign in with token</button>
+        </div>
+
+        <div id="login-status"></div>
+        <div class="hint">
+          Credentials go straight from this page to the instance's auth endpoint; nothing is stored
+          here except the token it returns (<code>localStorage</code>). A token link also works:
+          <code>#t=&lt;token&gt;</code>.
+        </div>
+        <div class="meta" id="engine-status">engine: waiting</div>
+      </form>
+    </div>
+
+    <script>
+      (() => {
+        const API = "https://api.rory.server.spacebar.chat/api/v9";
+        // The instance file (published from patches/rebrand/spacebar.json) carries `legacy`:
+        // true = the legacy Spacebar 2FA payload ({code, ticket}) goes first.
+        let legacy2fa = true;
+        let legacyProbe = null;
+        const legacyMode = () => {
+          if (!legacyProbe) {
+            legacyProbe = fetch("./instance.json", { cache: "no-store" })
+              .then((response) => (response.ok ? response.json() : {}))
+              .then((value) => {
+                // Missing file, bad JSON or a missing flag all mean the legacy shape.
+                legacy2fa = !(value && value.legacy === false);
+                return legacy2fa;
+              })
+              .catch(() => true);
+          }
+          return legacyProbe;
+        };
+        const $ = (id) => document.getElementById(id);
+        const status = $("login-status");
+        const paneLogin = $("pane-login");
+        const paneMfa = $("pane-mfa");
+        const paneRegister = $("pane-register");
+        const paneToken = $("pane-token");
+        const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+        const hash = new URLSearchParams(location.hash.replace(/^#/, "")).get("t");
+        const saved = localStorage.getItem("gravecord.token");
+        if (hash) {
+          localStorage.setItem("gravecord.token", hash.trim());
+          history.replaceState(null, "", location.pathname + location.search);
+        }
+        if (hash || saved) $("login").style.display = "none";
+
+        const signIn = (token) => {
+          localStorage.setItem("gravecord.token", token.trim());
+          location.reload();
+        };
+        const show = (pane) => {
+          for (const p of [paneLogin, paneMfa, paneRegister, paneToken]) p.classList.toggle("hidden", p !== pane);
+          status.textContent = "";
+        };
+        const post = async (route, body) => {
+          const response = await fetch(API + route, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          const answer = await response.json().catch(() => ({}));
+          return { ok: response.ok, status: response.status, body: answer };
+        };
+
+        // ---- registration (POST /auth/register; username >= 2, valid email, password, consent) ----
+        $("register-button").addEventListener("click", async (event) => {
+          event.preventDefault();
+          const username = $("reg-username").value.trim();
+          const email = $("reg-email").value.trim();
+          const password = $("reg-password").value;
+          if (!$("reg-consent").checked) {
+            status.textContent = "Accept the terms to create an account.";
+            return;
+          }
+          status.textContent = "Creating account…";
+          try {
+            const result = await post("/auth/register", {
+              username,
+              email,
+              password,
+              consent: true,
+              date_of_birth: "2000-01-01",
+              gift_code_sku_id: null,
+              captcha_key: null,
+            });
+            if (result.ok && result.body.token) return signIn(result.body.token);
+            const field = result.body.errors && Object.values(result.body.errors)[0];
+            status.textContent =
+              (field && field._errors && field._errors[0] && field._errors[0].message) ||
+              result.body.message || `Registration failed (${result.status})`;
+          } catch (error) {
+            status.textContent = `Registration failed: ${error.message}`;
+          }
+        });
+
+        // ---- MFA, mirroring app/src/ui/login.rs (Mfa/Step, BACKUP_WAIT = 10) ----
+        let mfa = null;
+        const methodCount = () => [mfa && mfa.webauthn, mfa && mfa.totp, mfa && mfa.backup, mfa && mfa.sms].filter(Boolean).length;
+        const verifyElse = () => (methodCount() > 1
+          ? `<button type="button" class="secondary" id="mfa-else">Verify with something else</button>`
+          : "");
+
+        const openMfa = (body) => {
+          const nested = body.mfa && typeof body.mfa === "object" ? body.mfa : {};
+          const on = (value) => value === true || value === "true" || value === 1 || value === "1";
+          const challenge = typeof body.webauthn === "string" && body.webauthn
+            ? body.webauthn
+            : typeof nested.webauthn === "string" && nested.webauthn ? nested.webauthn : null;
+          const flags = {
+            webauthn: challenge,
+            totp: on(body.totp) || on(nested.totp),
+            backup: on(body.backup) || on(nested.backup),
+            sms: on(body.sms) || on(nested.sms),
+          };
+          const listed = body.mfa_methods || body.methods || nested.mfa_methods || nested.methods
+            || (Array.isArray(body.mfa) ? body.mfa : []);
+          if (Array.isArray(listed)) {
+            for (const entry of listed) {
+              const type = typeof entry === "string" ? entry : entry && (entry.type || entry.method);
+              if (type === "webauthn" && entry && typeof entry.challenge === "string") flags.webauthn = entry.challenge;
+              if (type === "totp") flags.totp = true;
+              if (type === "backup") flags.backup = true;
+              if (type === "sms") flags.sms = true;
+            }
+          }
+          // Spacebar answers `mfa: true` + `ticket` without the per-method booleans; the code
+          // methods are the safe fallback (the desktop dialog would otherwise open an empty Select).
+          if (!flags.webauthn && !flags.totp && !flags.backup && !flags.sms && body.ticket) {
+            flags.totp = true;
+            flags.backup = true;
+          }
+          mfa = {
+            ticket: body.ticket,
+            loginInstanceId: body.login_instance_id ?? nested.login_instance_id ?? null,
+            ...flags,
+            step: null,
+            phone: null,
+            error: null,
+            countdown: 0,
+            timer: null,
+          };
+          const first = mfa.webauthn ? "webauthn" : mfa.totp ? "totp" : mfa.backup ? "backupWarning" : mfa.sms ? "sms" : "select";
+          gotoStep(first);
+          show(paneMfa);
+        };
+
+        const clearCountdown = () => {
+          if (mfa && mfa.timer) { clearInterval(mfa.timer); mfa.timer = null; }
+        };
+
+        // One box per character: typing advances, Backspace walks back, arrows move,
+        // a pasted or autofilled code is distributed across the boxes and Enter submits.
+        const otpValue = () => Array.from(document.querySelectorAll("#mfa-body .mfa-otp input"))
+          .map((box) => box.value).join("");
+
+        const makeOtp = (length, onEnter) => {
+          const group = document.createElement("div");
+          group.className = "mfa-otp";
+          const boxes = [];
+          // TOTP/SMS codes are digits; a backup code may also hold letters, so only the
+          // separators a copied code carries are stripped.
+          const clean = (value) => String(value || "").replace(/[\s-]/g, "");
+          const fill = (start, text) => {
+            let at = start;
+            for (const char of text) {
+              if (at >= length) break;
+              boxes[at].value = char;
+              at++;
+            }
+            const next = boxes[Math.min(at, length - 1)];
+            if (next) { next.focus(); next.select(); }
+            return at;
+          };
+          for (let i = 0; i < length; i++) {
+            const box = document.createElement("input");
+            box.type = "text";
+            box.inputMode = "numeric";
+            // Deliberately no maxlength=1: Chrome/Android autofill and IMEs deliver the whole
+            // code to one box, and maxlength would silently drop everything after the first
+            // character before the input handler could distribute it.
+            box.autocomplete = i === 0 ? "one-time-code" : "off";
+            box.setAttribute("aria-label", `Code character ${i + 1}`);
+            boxes.push(box);
+            group.appendChild(box);
+            box.addEventListener("focus", () => box.select());
+            box.addEventListener("input", () => {
+              const text = clean(box.value);
+              box.value = "";
+              if (!text) return;
+              // A whole code autofilled into the first box is spread over all boxes; a
+              // single box otherwise keeps the newest character (the browser may report the
+              // old value plus the typed one when nothing was selected).
+              if (i === 0 && text.length > 1) fill(0, text);
+              else fill(i, text.slice(-1));
+            });
+            box.addEventListener("keydown", (event) => {
+              if (event.key === "Backspace") {
+                event.preventDefault();
+                if (box.value) box.value = "";
+                else if (i > 0) { boxes[i - 1].value = ""; boxes[i - 1].focus(); }
+              } else if (event.key === "ArrowLeft" && i > 0) {
+                boxes[i - 1].focus(); event.preventDefault();
+              } else if (event.key === "ArrowRight" && i < length - 1) {
+                boxes[i + 1].focus(); event.preventDefault();
+              } else if (event.key === "Enter") {
+                event.preventDefault(); onEnter();
+              }
+            });
+            box.addEventListener("paste", (event) => {
+              event.preventDefault();
+              const text = clean(event.clipboardData && event.clipboardData.getData("text"));
+              if (!text) return;
+              // A whole code pasted on a later box still fills from the start; a short
+              // fragment fills from the box it was pasted on.
+              fill(text.length > length - i ? 0 : i, text);
+            });
+          }
+          return group;
+        };
+
+        const renderMfa = () => {
+          if (!mfa) return;
+          $("mfa-error").textContent = mfa.error || "";
+          const sub = $("mfa-sub");
+          const body = $("mfa-body");
+          const title = { select: "This extra step shows it's really you.", backupWarning: "Slow down! Are you sure?" };
+          sub.textContent = title[mfa.step] || "";
+          body.innerHTML = "";
+
+          const item = (id, text, step) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "mfa-item";
+            button.id = id;
+            button.textContent = text;
+            button.addEventListener("click", () => gotoStep(step));
+            body.appendChild(button);
+          };
+
+          if (mfa.step === "select") {
+            // Last resort: never show an empty Select (a ticket with no method flags would
+            // otherwise render nothing at all). The code methods are safe to offer.
+            if (!mfa.webauthn && !mfa.totp && !mfa.backup && !mfa.sms) {
+              mfa.totp = true;
+              mfa.backup = true;
+            }
+            if (mfa.webauthn) item("mfa-pick-webauthn", "Use a passkey or security key", "webauthn");
+            if (mfa.totp) item("mfa-pick-totp", "Use your authenticator app", "totp");
+            if (mfa.backup) item("mfa-pick-backup", "Use a backup code", "backupWarning");
+            if (mfa.sms) item("mfa-pick-sms", "Use a code sent to your phone", "sms");
+            return;
+          }
+
+          if (mfa.step === "backupWarning") {
+            const note = document.createElement("p");
+            note.className = "mfa-note";
+            note.innerHTML =
+              "Backup codes can only be used one time each and are for emergency access to your account!<br><br>" +
+              "If you have access to any of your other methods, select “Verify with something else” to go back.<br><br>" +
+              (mfa.countdown > 0
+                ? `If you do not have access to any other methods, the button below will activate in <span class="mfa-count" id="mfa-count">${mfa.countdown}</span> seconds.`
+                : "If you do not have access to any other methods, use the other button below to proceed.");
+            body.appendChild(note);
+            if (methodCount() > 1) {
+              const other = document.createElement("button");
+              other.type = "button"; other.className = "secondary"; other.textContent = "Verify with something else";
+              other.addEventListener("click", () => gotoStep("select"));
+              body.appendChild(other);
+            }
+            const sure = document.createElement("button");
+            sure.type = "button"; sure.id = "mfa-sure"; sure.textContent = "I'm sure, use a backup code";
+            sure.disabled = mfa.countdown > 0;
+            sure.addEventListener("click", () => { if (mfa.countdown === 0) gotoStep("backup"); });
+            body.appendChild(sure);
+            return;
+          }
+
+          if (mfa.step === "webauthn") {
+            const button = document.createElement("button");
+            button.type = "button"; button.id = "mfa-webauthn"; button.textContent = "Authenticate with a passkey or security key";
+            button.addEventListener("click", webauthn);
+            body.appendChild(button);
+            if (methodCount() > 1) {
+              const other = document.createElement("button");
+              other.type = "button"; other.className = "secondary"; other.textContent = "Verify with something else";
+              other.addEventListener("click", () => gotoStep("select"));
+              body.appendChild(other);
+            }
+            return;
+          }
+
+          // totp / backup / sms code step
+          const text = mfa.step === "backup" ? "Enter Spacebar Backup Code"
+            : mfa.step === "sms" ? "Enter Spacebar SMS Code" : "Enter Spacebar Auth Code";
+          const placeholder = mfa.step === "backup" ? "8-digit backup code" : "6-digit authentication code";
+          const line = document.createElement("p");
+          line.className = "mfa-text";
+          line.textContent = text;
+          body.appendChild(line);
+          if (mfa.step === "sms" && mfa.phone) {
+            const phone = document.createElement("p");
+            phone.className = "mfa-note";
+            phone.textContent = `We sent a code to ${mfa.phone}.`;
+            body.appendChild(phone);
+          }
+          // Backup codes are 8 characters; TOTP and SMS are 6.
+          const otp = makeOtp(mfa.step === "backup" ? 8 : 6, confirmMfa);
+          otp.setAttribute("aria-label", placeholder);
+          body.appendChild(otp);
+          const confirm = document.createElement("button");
+          confirm.type = "button"; confirm.id = "mfa-confirm"; confirm.textContent = "Confirm";
+          confirm.addEventListener("click", confirmMfa);
+          body.appendChild(confirm);
+          if (mfa.step === "sms") {
+            const resend = document.createElement("button");
+            resend.type = "button"; resend.className = "secondary"; resend.textContent = "Resend SMS";
+            resend.addEventListener("click", sendSms);
+            body.appendChild(resend);
+          }
+          if (methodCount() > 1) {
+            const other = document.createElement("button");
+            other.type = "button"; other.className = "secondary"; other.textContent = "Verify with something else";
+            other.addEventListener("click", () => gotoStep("select"));
+            body.appendChild(other);
+          }
+          const firstBox = otp.querySelector("input");
+          if (firstBox) firstBox.focus();
+        };
+
+        const gotoStep = (step) => {
+          if (!mfa) return;
+          clearCountdown();
+          mfa.step = step;
+          mfa.error = null;
+          if (step === "backupWarning") {
+            mfa.countdown = 10;
+            mfa.timer = setInterval(() => {
+              if (!mfa) return;
+              mfa.countdown -= 1;
+              const count = $("mfa-count");
+              if (count) count.textContent = String(Math.max(0, mfa.countdown));
+              if (mfa.countdown <= 0) {
+                clearCountdown();
+                renderMfa();
+              }
+            }, 1000);
+          }
+          renderMfa();
+          if (step === "sms" && !mfa.phone) sendSms();
+        };
+
+        const sendSms = async () => {
+          if (!mfa) return;
+          mfa.error = null;
+          try {
+            const result = await post("/auth/mfa/sms/send", { ticket: mfa.ticket });
+            if (result.ok) mfa.phone = result.body.phone || "your phone";
+            else mfa.error = result.body.message || `Could not send the code (${result.status})`;
+          } catch (error) {
+            mfa.error = `Could not send the code: ${error.message}`;
+          }
+          renderMfa();
+        };
+
+        const confirmMfa = async () => {
+          if (!mfa) return;
+          const code = (otpValue() || ($("mfa-code") && $("mfa-code").value) || "").trim();
+          if (!code) { mfa.error = "Enter the code."; renderMfa(); return; }
+          const kind = mfa.step === "backup" ? "backup" : mfa.step === "sms" ? "sms" : "totp";
+          mfa.error = null;
+          const route = `/auth/mfa/${kind}`;
+          // Legacy Spacebar (Fermo src/app/settings.ts:2022) posts {code, ticket} to
+          // /auth/mfa/totp; modern Discord also wants login_source / gift_code_sku_id /
+          // login_instance_id. Try the legacy shape first, retry the modern one only when
+          // the server rejects it over a field (not over a wrong code).
+          // A wrong code is `{code: 60008, message: "Invalid two-factor code"}`: it must
+          // keep that error, never fall through to the other payload shape. Only an answer
+          // naming a payload field (or a generic form-body rejection) is a shape problem.
+          const payloadFields = ["login_source", "gift_code_sku_id", "login_instance_id"];
+          const namesField = (body) => {
+            const keys = Object.keys((body && body.errors) || {});
+            if (keys.some((key) => payloadFields.includes(key))) return true;
+            const text = [body && body.message, ...keys].filter(Boolean).join(" ");
+            return /unknown field|missing field|required field|field is required|invalid form body/i.test(text);
+          };
+          try {
+            const modern = {
+              code,
+              ticket: mfa.ticket,
+              login_source: null,
+              gift_code_sku_id: null,
+              login_instance_id: mfa.loginInstanceId,
+            };
+            const legacy = { code, ticket: mfa.ticket };
+            const useLegacy = await legacyMode();
+            let result = await post(route, useLegacy ? legacy : modern);
+            if (!result.ok && (result.status === 400 || result.status === 422) && namesField(result.body)) {
+              result = await post(route, useLegacy ? modern : legacy);
+            }
+            if (result.ok && result.body.token) return signIn(result.body.token);
+            mfa.error = result.body.message || `Verification failed (${result.status})`;
+          } catch (error) {
+            mfa.error = `Verification failed: ${error.message}`;
+          }
+          renderMfa();
+        };
+
+        const b64urlToBytes = (value) => {
+          const base64 = value.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((value.length + 3) % 4);
+          const raw = atob(base64);
+          const bytes = new Uint8Array(raw.length);
+          for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+          return bytes;
+        };
+        const bytesToB64url = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)))
+          .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+        const webauthn = async () => {
+          if (!mfa) return;
+          if (!window.PublicKeyCredential) {
+            mfa.error = "This browser has no WebAuthn support; use another method.";
+            renderMfa();
+            return;
+          }
+          try {
+            const credential = await navigator.credentials.get({
+              publicKey: {
+                challenge: b64urlToBytes(mfa.webauthn),
+                timeout: 60000,
+                userVerification: "preferred",
+              },
+            });
+            const result = await post("/auth/mfa/webauthn", {
+              ticket: mfa.ticket,
+              login_instance_id: mfa.loginInstanceId,
+              credential: {
+                id: credential.id,
+                rawId: bytesToB64url(credential.rawId),
+                type: credential.type,
+                response: {
+                  clientDataJSON: bytesToB64url(credential.response.clientDataJSON),
+                  authenticatorData: bytesToB64url(credential.response.authenticatorData),
+                  signature: bytesToB64url(credential.response.signature),
+                  userHandle: credential.response.userHandle ? bytesToB64url(credential.response.userHandle) : null,
+                },
+              },
+            });
+            if (result.ok && result.body.token) return signIn(result.body.token);
+            mfa.error = result.body.message || `Verification failed (${result.status})`;
+          } catch (error) {
+            mfa.error = `Verification failed: ${error.message}`;
+          }
+          renderMfa();
+        };
+
+        // ---- password login (MFA-aware) ----
+        $("password-button").addEventListener("click", async (event) => {
+          event.preventDefault();
+          const loginValue = $("username").value.trim();
+          const password = $("password").value;
+          if (!loginValue || !password) {
+            status.textContent = "Enter your email/username and password.";
+            return;
+          }
+          status.textContent = "Signing in…";
+          try {
+            const result = await post("/auth/login", { login: loginValue, password, captcha_key: null, undelete: false });
+            if (result.ok && result.body.mfa && result.body.ticket) return openMfa(result.body);
+            if (result.ok && result.body.token) return signIn(result.body.token);
+            status.textContent = result.body.message || `Login failed (${result.status})`;
+          } catch (error) {
+            status.textContent = `Login failed: ${error.message}`;
+          }
+        });
+
+        $("token-button").addEventListener("click", (event) => {
+          event.preventDefault();
+          const token = $("token").value.trim();
+          if (token) signIn(token);
+        });
+        $("to-register").addEventListener("click", (event) => { event.preventDefault(); show(paneRegister); });
+        $("to-login").addEventListener("click", (event) => { event.preventDefault(); show(paneLogin); });
+        $("mfa-back").addEventListener("click", (event) => {
+          event.preventDefault();
+          clearCountdown();
+          mfa = null;
+          show(paneLogin);
+        });
+
+        if (location.hash === "#register") show(paneRegister);
+      })();
+    </script>
+
+    <script type="module">
+      import init, { run_client } from "./gravecord.js";
+
+      const engine = document.getElementById("engine-status");
+      const setEngine = (text) => { if (engine) engine.textContent = "engine: " + text; };
+
+      async function prepareServiceWorker() {
+        if (!("serviceWorker" in navigator)) return;
+        try {
+          await navigator.serviceWorker.register("./sw.js");
+          await navigator.serviceWorker.ready;
+          if (!navigator.serviceWorker.controller) {
+            await new Promise((resolve) => {
+              navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true });
+              setTimeout(resolve, 1500);
+            });
+            if (navigator.serviceWorker.controller) location.reload();
+          }
+        } catch (error) {
+          console.warn("service worker unavailable", error);
+        }
+      }
+
+      async function downloadGzip(url, onProgress) {
+        const response = await fetch(url, { cache: "force-cache" });
+        if (!response.ok) throw new Error(`${url} → HTTP ${response.status}`);
+        if (!response.body) throw new Error("this browser cannot stream the download");
+        const total = Number(response.headers.get("content-length")) || 0;
+        const reader = response.body.getReader();
+        const parts = [];
+        let received = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          parts.push(value);
+          received += value.length;
+          onProgress(total ? received / total : 0, received);
+        }
+        const compressed = new Blob(parts);
+        const stream = compressed.stream().pipeThrough(new DecompressionStream("gzip"));
+        return new Uint8Array(await new Response(stream).arrayBuffer());
+      }
+
+      async function boot() {
+        if (!("DecompressionStream" in window)) {
+          throw new Error("this browser has no DecompressionStream; use a current Chrome, Edge, Firefox or Safari");
+        }
+        await prepareServiceWorker();
+        setEngine("loading…");
+        const bytes = await downloadGzip("./gravecord_bg.wasm.gz?v=da4ff9e4", (ratio, received) => {
+          setEngine(ratio
+            ? `downloading ${Math.round(ratio * 100)}%`
+            : `downloading ${(received / 1048576).toFixed(1)} MiB`);
+        });
+        setEngine("starting…");
+        const module = await WebAssembly.compile(bytes);
+        await init({ module_or_path: module });
+        run_client();
+        setEngine("running");
+      }
+
+      boot().catch((error) => {
+        setEngine("failed");
+        const line = document.getElementById("login-status");
+        if (line) line.textContent = String(error.message || error);
+        console.error(error);
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,71 @@
+{
+  "name": "spacebar",
+  "description": "Public Spacebar instance rory.server.spacebar.chat",
+  "legacy": true,
+  "domains": {
+    "api_base": "https://api.rory.server.spacebar.chat/api/v9",
+    "gateway": "wss://gateway.rory.server.spacebar.chat:443",
+    "cdn_host": "cdn.rory.server.spacebar.chat",
+    "media_host": "cdn.rory.server.spacebar.chat",
+    "webapp_origin": "https://discordapp.com",
+    "webapp_asset_root": "https://discordapp.com/assets/",
+    "invite_host": "rory.server.spacebar.chat",
+    "template_host": "rory.server.spacebar.chat",
+    "status_host": "rory.server.spacebar.chat",
+    "rpc_origin": "https://rory.server.spacebar.chat",
+    "voice_host": "gateway.rory.server.spacebar.chat",
+    "updates_origin": "https://rory.server.spacebar.chat"
+  },
+  "hosts": {
+    "cdn.discordapp.com": "cdn.rory.server.spacebar.chat",
+    "images-ext-1.discordapp.net": "cdn.rory.server.spacebar.chat",
+    "images-ext-2.discordapp.net": "cdn.rory.server.spacebar.chat",
+    "media.discordapp.net": "cdn.rory.server.spacebar.chat",
+    "canary.discord.com": "rory.server.spacebar.chat",
+    "ptb.discord.com": "rory.server.spacebar.chat",
+    "discordapp.com": "discordapp.com",
+    "discordapp.net": "cdn.rory.server.spacebar.chat",
+    "discordstatus.com": "rory.server.spacebar.chat",
+    "discord.com": "rory.server.spacebar.chat",
+    "discord.gg": "rory.server.spacebar.chat",
+    "discord.new": "rory.server.spacebar.chat",
+    "discord.media": "cdn.rory.server.spacebar.chat"
+  },
+  "rewrite": [
+    { "from": "discord.com/assets/", "to": "discord.com/assets/" },
+    { "from": "cdn.discordapp.com/assets/", "to": "cdn.discordapp.com/assets/" },
+    { "from": "discordapp.com/assets/", "to": "discordapp.com/assets/" },
+    { "from": "cdn.discordapp.com/", "to": "cdn.rory.server.spacebar.chat/" },
+    { "from": "media.discordapp.net/", "to": "cdn.rory.server.spacebar.chat/" },
+    { "from": "images-ext-1.discordapp.net/", "to": "cdn.rory.server.spacebar.chat/" },
+    { "from": "images-ext-2.discordapp.net/", "to": "cdn.rory.server.spacebar.chat/" },
+    { "from": "discord.com/", "to": "rory.server.spacebar.chat/" },
+    { "from": "discordapp.com/", "to": "rory.server.spacebar.chat/" }
+  ],
+  "branding": {
+    "product": "Spacebar",
+    "product_lower": "spacebar",
+    "company": "Spacebar",
+    "app_title": "Spacebar"
+  },
+  "sweep": {
+    "roots": ["app/src", "crates", "app-web/src"],
+    "include": ["*.rs", "*.toml", "*.html", "*.js", "*.json"],
+    "exclude": [
+      "target", "vendor", "node_modules", "web-dist", "web-dist-app", "web-dist-pages",
+      "upstream-nightly", "third_party", "patches", "design", "tests", "xtask",
+      ".git", "__pycache__", "*.min.js"
+    ],
+    "branding_globs": [
+      "app/src/lib.rs",
+      "app/src/main.rs",
+      "app/src/ui.rs",
+      "app/src/ui/*.rs",
+      "app/src/ui/**/*.rs",
+      "app/src/updater.rs",
+      "app/src/splash.rs",
+      "app/src/plugins.rs",
+      "app/src/deep_link.rs"
+    ]
+  }
+}
