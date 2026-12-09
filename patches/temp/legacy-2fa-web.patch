@@ -1,5 +1,18 @@
+# Legacy-2FA web demo patch (temporary).
+#
+# Base commit: 843d316 ("pages: never render an empty MFA Select; network-first navigation")
+# in gravecord-web's master. Apply from the gravecord-web root:
+#
+#   git checkout 843d316
+#   git apply patches/temp/legacy-2fa-web.patch
+#
+# It carries the OTP input, MFA method fallback, instance-driven legacy 2FA payload
+# (patches/rebrand/spacebar.json -> instance.json), the Pages publish wiring and the
+# network-first / CDN-rewrite service worker. Regenerate with:
+#   git diff 843d316 HEAD -- pages/index.html pages/sw.js patches/rebrand/spacebar.json scripts/publish-pages.ps1
+
 diff --git a/pages/index.html b/pages/index.html
-index 0ff2d3d..de9c404 100644
+index 0ff2d3d..64f92b3 100644
 --- a/pages/index.html
 +++ b/pages/index.html
 @@ -51,6 +51,13 @@
@@ -16,7 +29,7 @@ index 0ff2d3d..de9c404 100644
        .mfa-error { min-height: 16px; margin-top: 10px; text-align: center; font-size: 13px; color: #f23f43; }
        .hidden { display: none !important; }
      </style>
-@@ -118,6 +125,22 @@
+@@ -118,6 +125,23 @@
      <script>
        (() => {
          const API = "https://api.rory.server.spacebar.chat/api/v9";
@@ -29,7 +42,8 @@ index 0ff2d3d..de9c404 100644
 +            legacyProbe = fetch("./instance.json", { cache: "no-store" })
 +              .then((response) => (response.ok ? response.json() : {}))
 +              .then((value) => {
-+                legacy2fa = value.legacy !== false;
++                // Missing file, bad JSON or a missing flag all mean the legacy shape.
++                legacy2fa = !(value && value.legacy === false);
 +                return legacy2fa;
 +              })
 +              .catch(() => true);
@@ -39,12 +53,36 @@ index 0ff2d3d..de9c404 100644
          const $ = (id) => document.getElementById(id);
          const status = $("login-status");
          const paneLogin = $("pane-login");
-@@ -233,6 +256,57 @@
+@@ -192,13 +216,18 @@
+ 
+         const openMfa = (body) => {
+           const nested = body.mfa && typeof body.mfa === "object" ? body.mfa : {};
++          const on = (value) => value === true || value === "true" || value === 1 || value === "1";
++          const challenge = typeof body.webauthn === "string" && body.webauthn
++            ? body.webauthn
++            : typeof nested.webauthn === "string" && nested.webauthn ? nested.webauthn : null;
+           const flags = {
+-            webauthn: typeof body.webauthn === "string" && body.webauthn ? body.webauthn : null,
+-            totp: body.totp === true || body.totp === "true" || nested.totp === true,
+-            backup: body.backup === true || body.backup === "true" || nested.backup === true,
+-            sms: body.sms === true || body.sms === "true" || nested.sms === true,
++            webauthn: challenge,
++            totp: on(body.totp) || on(nested.totp),
++            backup: on(body.backup) || on(nested.backup),
++            sms: on(body.sms) || on(nested.sms),
+           };
+-          const listed = body.mfa_methods || body.methods || nested.mfa_methods || nested.methods || [];
++          const listed = body.mfa_methods || body.methods || nested.mfa_methods || nested.methods
++            || (Array.isArray(body.mfa) ? body.mfa : []);
+           if (Array.isArray(listed)) {
+             for (const entry of listed) {
+               const type = typeof entry === "string" ? entry : entry && (entry.type || entry.method);
+@@ -233,6 +262,76 @@
            if (mfa && mfa.timer) { clearInterval(mfa.timer); mfa.timer = null; }
          };
  
 +        // One box per character: typing advances, Backspace walks back, arrows move,
-+        // a pasted code is distributed across the boxes and Enter submits.
++        // a pasted or autofilled code is distributed across the boxes and Enter submits.
 +        const otpValue = () => Array.from(document.querySelectorAll("#mfa-body .mfa-otp input"))
 +          .map((box) => box.value).join("");
 +
@@ -52,25 +90,47 @@ index 0ff2d3d..de9c404 100644
 +          const group = document.createElement("div");
 +          group.className = "mfa-otp";
 +          const boxes = [];
++          // TOTP/SMS codes are digits; a backup code may also hold letters, so only the
++          // separators a copied code carries are stripped.
++          const clean = (value) => String(value || "").replace(/[\s-]/g, "");
++          const fill = (start, text) => {
++            let at = start;
++            for (const char of text) {
++              if (at >= length) break;
++              boxes[at].value = char;
++              at++;
++            }
++            const next = boxes[Math.min(at, length - 1)];
++            if (next) { next.focus(); next.select(); }
++            return at;
++          };
 +          for (let i = 0; i < length; i++) {
 +            const box = document.createElement("input");
 +            box.type = "text";
 +            box.inputMode = "numeric";
-+            box.maxLength = 1;
++            // Deliberately no maxlength=1: Chrome/Android autofill and IMEs deliver the whole
++            // code to one box, and maxlength would silently drop everything after the first
++            // character before the input handler could distribute it.
 +            box.autocomplete = i === 0 ? "one-time-code" : "off";
 +            box.setAttribute("aria-label", `Code character ${i + 1}`);
 +            boxes.push(box);
 +            group.appendChild(box);
 +            box.addEventListener("focus", () => box.select());
 +            box.addEventListener("input", () => {
-+              box.value = box.value.slice(-1);
-+              if (box.value && i < length - 1) boxes[i + 1].focus();
++              const text = clean(box.value);
++              box.value = "";
++              if (!text) return;
++              // A whole code autofilled into the first box is spread over all boxes; a
++              // single box otherwise keeps the newest character (the browser may report the
++              // old value plus the typed one when nothing was selected).
++              if (i === 0 && text.length > 1) fill(0, text);
++              else fill(i, text.slice(-1));
 +            });
 +            box.addEventListener("keydown", (event) => {
 +              if (event.key === "Backspace") {
-+                if (!box.value && i > 0) { boxes[i - 1].value = ""; boxes[i - 1].focus(); }
-+                else box.value = "";
 +                event.preventDefault();
++                if (box.value) box.value = "";
++                else if (i > 0) { boxes[i - 1].value = ""; boxes[i - 1].focus(); }
 +              } else if (event.key === "ArrowLeft" && i > 0) {
 +                boxes[i - 1].focus(); event.preventDefault();
 +              } else if (event.key === "ArrowRight" && i < length - 1) {
@@ -81,14 +141,11 @@ index 0ff2d3d..de9c404 100644
 +            });
 +            box.addEventListener("paste", (event) => {
 +              event.preventDefault();
-+              const text = ((event.clipboardData && event.clipboardData.getData("text")) || "").replace(/[\s-]/g, "");
-+              let at = i;
-+              for (const char of text) {
-+                if (at >= length) break;
-+                boxes[at].value = char;
-+                at++;
-+              }
-+              boxes[Math.min(at, length - 1)].focus();
++              const text = clean(event.clipboardData && event.clipboardData.getData("text"));
++              if (!text) return;
++              // A whole code pasted on a later box still fills from the start; a short
++              // fragment fills from the box it was pasted on.
++              fill(text.length > length - i ? 0 : i, text);
 +            });
 +          }
 +          return group;
@@ -97,7 +154,7 @@ index 0ff2d3d..de9c404 100644
          const renderMfa = () => {
            if (!mfa) return;
            $("mfa-error").textContent = mfa.error || "";
-@@ -318,10 +392,10 @@
+@@ -318,10 +417,10 @@
              phone.textContent = `We sent a code to ${mfa.phone}.`;
              body.appendChild(phone);
            }
@@ -112,7 +169,7 @@ index 0ff2d3d..de9c404 100644
            const confirm = document.createElement("button");
            confirm.type = "button"; confirm.id = "mfa-confirm"; confirm.textContent = "Confirm";
            confirm.addEventListener("click", confirmMfa);
-@@ -338,7 +412,8 @@
+@@ -338,7 +437,8 @@
              other.addEventListener("click", () => gotoStep("select"));
              body.appendChild(other);
            }
@@ -122,7 +179,7 @@ index 0ff2d3d..de9c404 100644
          };
  
          const gotoStep = (step) => {
-@@ -378,18 +453,34 @@
+@@ -378,18 +478,39 @@
  
          const confirmMfa = async () => {
            if (!mfa) return;
@@ -136,10 +193,15 @@ index 0ff2d3d..de9c404 100644
 +          // /auth/mfa/totp; modern Discord also wants login_source / gift_code_sku_id /
 +          // login_instance_id. Try the legacy shape first, retry the modern one only when
 +          // the server rejects it over a field (not over a wrong code).
++          // A wrong code is `{code: 60008, message: "Invalid two-factor code"}`: it must
++          // keep that error, never fall through to the other payload shape. Only an answer
++          // naming a payload field (or a generic form-body rejection) is a shape problem.
++          const payloadFields = ["login_source", "gift_code_sku_id", "login_instance_id"];
 +          const namesField = (body) => {
 +            const keys = Object.keys((body && body.errors) || {});
++            if (keys.some((key) => payloadFields.includes(key))) return true;
 +            const text = [body && body.message, ...keys].filter(Boolean).join(" ");
-+            return /unknown|missing|required|field|login_instance_id|login_source|gift_code/i.test(text);
++            return /unknown field|missing field|required field|field is required|invalid form body/i.test(text);
 +          };
            try {
 -            const result = await post(`/auth/mfa/${kind}`, {
@@ -160,6 +222,39 @@ index 0ff2d3d..de9c404 100644
              if (result.ok && result.body.token) return signIn(result.body.token);
              mfa.error = result.body.message || `Verification failed (${result.status})`;
            } catch (error) {
+diff --git a/pages/sw.js b/pages/sw.js
+index ccc1501..78566e0 100644
+--- a/pages/sw.js
++++ b/pages/sw.js
+@@ -11,18 +11,20 @@ self.addEventListener("fetch", (event) => {
+   // Pages serves HTML with max-age=600; a network-first document keeps deploys from sitting
+   // behind a stale tab (the rest of the assets keep their normal caching).
+   if (event.request.mode === "navigate") {
+-    event.respondWith(fetch(event.request, { cache: "no-store" }));
++    event.respondWith(
++      fetch(event.request, { cache: "no-store" }).catch(async () =>
++        // Offline: answer with whatever the HTTP cache still holds, if anything.
++        (await caches.match(event.request)) || Response.error()
++      )
++    );
+     return;
+   }
++  if (event.request.method !== "GET") return;
+   const url = new URL(event.request.url);
+   if (url.hostname !== CDN_HOST) return;
+   if (url.searchParams.has("_cb")) return;
+   url.searchParams.set("_cb", "pages");
+-  event.respondWith(
+-    fetch(url.toString(), {
+-      credentials: event.request.credentials,
+-      mode: "cors",
+-      cache: "default",
+-    })
+-  );
++  // Rebuild from the original request so its headers (Range for media), mode,
++  // credentials and cache settings survive; only the query namespace changes.
++  event.respondWith(fetch(new Request(url.toString(), event.request)));
+ });
 diff --git a/patches/rebrand/spacebar.json b/patches/rebrand/spacebar.json
 index ef0593c..127e00b 100644
 --- a/patches/rebrand/spacebar.json
