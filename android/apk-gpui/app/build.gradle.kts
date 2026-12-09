@@ -35,7 +35,7 @@ android {
         }
 
         // Forward the library name to the manifest via a placeholder.
-        manifestPlaceholders["nativeLibraryName"] = "gpui_android_app"
+        manifestPlaceholders["nativeLibraryName"] = "gravecord_android"
     }
 
     buildTypes {
@@ -78,10 +78,10 @@ android {
         // release mode and stripping again can break backtraces.
         jniLibs {
             keepDebugSymbols += listOf(
-                "*/arm64-v8a/libgpui_android_app.so",
-                "*/armeabi-v7a/libgpui_android_app.so",
-                "*/x86_64/libgpui_android_app.so",
-                "*/x86/libgpui_android_app.so"
+                "*/arm64-v8a/libgravecord_android.so",
+                "*/armeabi-v7a/libgravecord_android.so",
+                "*/x86_64/libgravecord_android.so",
+                "*/x86/libgravecord_android.so"
             )
         }
     }
