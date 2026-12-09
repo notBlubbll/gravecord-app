@@ -87082,7 +87082,7 @@ index d82a8c92..518104e0 100644
  
      pub(super) fn route(&self) -> Route {
 diff --git a/app/src/ui/home.rs b/app/src/ui/home.rs
-index 27c32a60..ecb45fb2 100644
+index 27c32a60..4933824a 100644
 --- a/app/src/ui/home.rs
 +++ b/app/src/ui/home.rs
 @@ -1,5 +1,6 @@
@@ -87092,7 +87092,16 @@ index 27c32a60..ecb45fb2 100644
  use super::tooltip::{Body, Side, Tip};
  use super::{Root, color, icon, motion};
  use crate::parity::Parity;
-@@ -470,7 +471,7 @@ impl Root {
+@@ -142,6 +143,8 @@ fn far_dm_row(height: gpui::Pixels) -> AnyElement {
+ impl Root {
+     pub(super) fn select_home(&mut self, channel: Option<Id>) {
+         let same_channel = channel == self.channel;
++        // On a phone the drawer is the navigation: picking a DM or Friends shows it.
++        self.mobile_drawer = false;
+         self.gift_menu_open = false;
+         self.better_backreading_save_current();
+         // `CHANNEL_SELECT` of module 578818: opening the system DM clears the urgent message flag.
+@@ -470,7 +473,7 @@ impl Root {
          let typing = !super::plugin_hooks::silent_typing_hides_dm_list()
              && self
                  .stores
@@ -87101,7 +87110,7 @@ index 27c32a60..ecb45fb2 100644
                  .contains(&recipient.id);
          let group = SharedString::from(format!("dm-row-{id}"));
          // `Pinned` (flag 2048 of the "@me" channel override, `xl` of module 816662).
-@@ -1046,8 +1047,8 @@ impl Root {
+@@ -1046,8 +1049,8 @@ impl Root {
                              }))
                              .child({
                                  // Modules 432458 (`_gLFXov`) + 105390 (`MA` / `Ag` / `fY`) + 99462: Nitro tab offer badge.
@@ -97367,7 +97376,7 @@ index 376ce366..051c23e2 100644
                  )
                  .child(
 diff --git a/app/src/ui/settings/voice/extra.rs b/app/src/ui/settings/voice/extra.rs
-index 8089e2d9..635a9ff3 100644
+index 8089e2d9..5089611a 100644
 --- a/app/src/ui/settings/voice/extra.rs
 +++ b/app/src/ui/settings/voice/extra.rs
 @@ -8,13 +8,19 @@
@@ -97399,7 +97408,111 @@ index 8089e2d9..635a9ff3 100644
                  )
                  .child(
                      div()
-@@ -1355,7 +1361,7 @@ impl Root {
+@@ -713,6 +719,103 @@ impl Root {
+     ) -> AnyElement {
+         let hide_rail = crate::ui::plugin_hooks::collapsible_ui::guild_bar_collapsed();
+         let hide_sidebar = crate::ui::plugin_hooks::collapsible_ui::channel_list_collapsed();
++        // Phone widths show one pane at a time (the mobile web layout): the list until something is
++        // picked, then the chat full width, with the list as a drawer over it.
++        if self.narrow() {
++            if !self.mobile_chat_open() {
++                return div()
++                    .flex()
++                    .flex_1()
++                    .min_h(px(0.))
++                    .min_w(px(0.))
++                    .when(!hide_rail, |r| r.child(rail))
++                    .when(!hide_sidebar, |r| r.child(sidebar))
++                    .into_any_element();
++            }
++            let scrim = self.mobile_drawer.then(|| {
++                div()
++                    .absolute()
++                    .top_0()
++                    .left_0()
++                    .size_full()
++                    .occlude()
++                    .bg(gpui::hsla(0., 0., 0., 0.4))
++                    .on_mouse_down(
++                        gpui::MouseButton::Left,
++                        cx.listener(|this, _, _, cx| {
++                            this.mobile_drawer = false;
++                            cx.notify();
++                        }),
++                    )
++            });
++            // The drawer overlays the chat; it never resizes it. It holds the same content as the wide
++            // layout's rail + sidebar, with the user panel at its bottom.
++            let drawer = self.mobile_drawer.then(|| {
++                div()
++                    .absolute()
++                    .top_0()
++                    .left_0()
++                    .bottom_0()
++                    .flex()
++                    .flex_col()
++                    .occlude()
++                    .child(
++                        div()
++                            .flex_none()
++                            .flex()
++                            .items_center()
++                            .justify_end()
++                            .px(px(8.))
++                            .pt(px(8.))
++                            .child(
++                                div()
++                                    .id("mobile-drawer-close")
++                                    .size(px(32.))
++                                    .flex()
++                                    .items_center()
++                                    .justify_center()
++                                    .cursor_pointer()
++                                    .rounded_md()
++                                    .hover(|style| {
++                                        style.bg(gpui::hsla(0., 0., 1., 0.08))
++                                    })
++                                    .child(crate::ui::icon("close", 18., "--interactive-icon-default"))
++                                    .on_click(cx.listener(|this, _, _, cx| {
++                                        this.mobile_drawer = false;
++                                        cx.notify();
++                                    })),
++                            ),
++                    )
++                    .child(
++                        div()
++                            .flex()
++                            .flex_row()
++                            .flex_1()
++                            .min_h(px(0.))
++                            .when(!hide_rail, |r| r.child(rail))
++                            .when(!hide_sidebar, |r| r.child(sidebar)),
++                    )
++                    .when(
++                        !crate::ui::plugin_hooks::collapsible_ui::user_area_detached(),
++                        |d| {
++                            d.child(self.regions.place(
++                                crate::ui::regions::Kind::UserPanel,
++                                crate::ui::regions::style_of(crate::ui::regions::Kind::UserPanel),
++                            ))
++                        },
++                    )
++            });
++            return div()
++                .relative()
++                .flex()
++                .flex_1()
++                .min_h(px(0.))
++                .min_w(px(0.))
++                .child(content)
++                .children(scrim)
++                .children(drawer)
++                .into_any_element();
++        }
+         let top_tabs = self.channel_tabs_bar(true, cx);
+         let bottom_tabs = self.channel_tabs_bar(false, cx);
+         let top_notice = self.notice_bar(cx);
+@@ -1355,7 +1458,7 @@ impl Root {
                      id: "voice-debug-dialog",
                      title: dc_intl::tr("Change Debug Logging").into(),
                      subtitle: Some(plain(dc_intl::tr(
@@ -97408,7 +97521,7 @@ index 8089e2d9..635a9ff3 100644
                      ))),
                      body: None,
                      buttons: vec![
-@@ -1383,7 +1389,7 @@ impl Root {
+@@ -1383,7 +1486,7 @@ impl Root {
                      id: "voice-upload-done",
                      title: dc_intl::tr("Upload Successful").into(),
                      subtitle: Some(plain(dc_intl::tr(
@@ -97417,7 +97530,7 @@ index 8089e2d9..635a9ff3 100644
                      ))),
                      body: None,
                      buttons: vec![okay("voice-dialog-okay", Tone::Primary, close())],
-@@ -1453,15 +1459,15 @@ impl Root {
+@@ -1453,15 +1556,15 @@ impl Root {
          let name = suggestion.display_name.clone();
          let (before, after) = match suggestion.kind {
              Kind::Input => (
@@ -98823,10 +98936,10 @@ index 843c981d..e8ecf85e 100644
          let all: Vec<(Id, bool)> = server.emojis.iter().map(|e| (e.id, e.available)).collect();
 diff --git a/app/src/ui/ui_desktop.rs b/app/src/ui/ui_desktop.rs
 new file mode 100644
-index 00000000..04f94078
+index 00000000..f5d33ed2
 --- /dev/null
 +++ b/app/src/ui/ui_desktop.rs
-@@ -0,0 +1,22008 @@
+@@ -0,0 +1,22083 @@
 +// First screen: rail, channel list, user panel, header, messages, composer.
 +// Geometry and colors are from `design/dom/channel/text-darker-cozy.json`; every color is an official token.
 +
@@ -100448,6 +100561,8 @@ index 00000000..04f94078
 +    /// The "Set your status" modal.
 +    custom_status: Option<status_menu::CustomStatusModal>,
 +    plus_menu: bool,
++    /// Phone widths: whether the guild rail + channel list are showing as a drawer over the chat.
++    mobile_drawer: bool,
 +    modify_attachment: Option<attachment_modal::ModifyAttachment>,
 +    /// Report Issue for a detected game (module 651930).
 +    report_issue: Option<report_issue::ReportIssue>,
@@ -101202,6 +101317,7 @@ index 00000000..04f94078
 +            status_popout: None,
 +            custom_status: None,
 +            plus_menu: false,
++            mobile_drawer: false,
 +            schedule: Default::default(),
 +            modify_attachment: None,
 +            report_issue: None,
@@ -101349,6 +101465,24 @@ index 00000000..04f94078
 +        } else {
 +            432.
 +        }
++    }
++
++    /// Phone widths get the mobile layout: one pane at a time, with the guild rail and channel
++    /// list in a drawer over the chat. At and above this width the layout is unchanged.
++    pub(in crate::ui) const MOBILE_BREAKPOINT: f32 = 700.;
++
++    pub(in crate::ui) fn narrow(&self) -> bool {
++        self.viewport.0 < Self::MOBILE_BREAKPOINT
++    }
++
++    /// On a phone, whether the chat/content pane is the one showing (rather than the list).
++    pub(in crate::ui) fn mobile_chat_open(&self) -> bool {
++        self.channel.is_some()
++            || self.discover_active()
++            || self.quests_active()
++            || self.shop_active()
++            || self.library_active()
++            || self.nitro_open
 +    }
 +
 +    pub(crate) fn combined_sidebar_width(&self) -> f32 {
@@ -104017,6 +104151,8 @@ index 00000000..04f94078
 +        }
 +        self.guild = Some(guild);
 +        self.channel = channel;
++        // On a phone the drawer is the navigation: picking a channel shows that chat.
++        self.mobile_drawer = false;
 +        if route_changed {
 +            self.trim_offscreen_encoded_on_route_change();
 +        }
@@ -107625,6 +107761,23 @@ index 00000000..04f94078
 +
 +    fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
 +        let keystroke = &event.keystroke;
++        // Android's back button arrives as Escape (gpui-android's keymap). On a phone it closes the
++        // drawer first, then returns to the list.
++        if keystroke.key == "escape" && self.narrow() {
++            if self.mobile_drawer {
++                self.mobile_drawer = false;
++                cx.notify();
++                cx.stop_propagation();
++                return;
++            }
++            if self.channel.is_some() {
++                self.channel = None;
++                self.rebuild_rows();
++                cx.notify();
++                cx.stop_propagation();
++                return;
++            }
++        }
 +        if keystroke.key == "c" && keystroke.modifiers.control {
 +            let text = self.selected_text();
 +            if !text.is_empty() {
@@ -110473,6 +110626,37 @@ index 00000000..04f94078
 +            .pr(px(8.))
 +            .flex()
 +            .items_center()
++            .when(self.narrow(), |this| {
++                // A phone has no room for the rail and the channel list beside the chat: this opens
++                // them as a drawer over it (the mobile web layout).
++                this.child(
++                    div()
++                        .id("mobile-drawer-toggle")
++                        .flex_none()
++                        .mr(px(8.))
++                        .size(px(32.))
++                        .flex()
++                        .flex_col()
++                        .items_center()
++                        .justify_center()
++                        .gap(px(4.))
++                        .cursor_pointer()
++                        .on_click(cx.listener(|this, _, _, cx| {
++                            this.mobile_drawer = !this.mobile_drawer;
++                            cx.notify();
++                        }))
++                        .children((0..3).map(|_| {
++                            div()
++                                .w(px(18.))
++                                .h(px(2.))
++                                .rounded_full()
++                                .bg(color("--interactive-icon-default"))
++                        })),
++                )
++                // Balances the free space the toolbar's own spacer takes on the right, so the title
++                // group is centered in the bar.
++                .child(div().flex_1())
++            })
 +            .children(self.favorites_breadcrumb())
 +            .when(self.guild.is_some(), |this| {
 +                // 353428: the title's icon is the channel list's own (`gU(channel, guild)`), never `locked`.
@@ -118961,7 +119145,11 @@ index 00000000..04f94078
 +                .when(!plugin_hooks::collapsible_ui::channel_list_collapsed(), |this| {
 +                    this.child(self.sidebar_resize_handle(cx))
 +                })
-+                .when(!plugin_hooks::collapsible_ui::user_area_detached(), |this| {
++                // On a phone with the drawer open the user panel lives at the drawer's bottom.
++                .when(
++                    !plugin_hooks::collapsible_ui::user_area_detached()
++                        && !(self.narrow() && self.mobile_drawer && self.mobile_chat_open()),
++                    |this| {
 +                    let panel = if plugin_hooks::collapsible_ui::user_area_collapsed() {
 +                        self.collapsible_ui_collapsed_user_bar(cx)
 +                    } else {
