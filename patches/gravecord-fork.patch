@@ -125618,7 +125618,7 @@ index ce5d46ca..64bbf2bc 100644
  dc-webauthn.workspace = true
  tracing-subscriber.workspace = true
 diff --git a/crates/dc-auth/src/api.rs b/crates/dc-auth/src/api.rs
-index f275c482..28069b3b 100644
+index f275c482..88c6132f 100644
 --- a/crates/dc-auth/src/api.rs
 +++ b/crates/dc-auth/src/api.rs
 @@ -112,9 +112,9 @@ const LOGIN_PAGE: &str = "/login";
@@ -125633,6 +125633,20 @@ index f275c482..28069b3b 100644
  
  /// The state of the logged-out page's initial `/experiments` (and `/apex/experiments` fallback) bootstrap.
  /// Once settled (`Done`), it does not run again on this client, so a failed `/experiments` cannot succeed later
+@@ -851,6 +851,13 @@ fn challenge(answer: &Value) -> MfaChallenge {
+     if answer["sms"].as_bool().unwrap_or(false) {
+         methods.push(MfaMethod::Sms);
+     }
++    // Spacebar can answer `mfa: true` with a ticket but no per-method flags; without this the
++    // dialog opens an empty Select and there is nothing to press. The code methods are the safe
++    // fallback (WebAuthn needs the challenge string the server did not send).
++    if methods.is_empty() && !answer["ticket"].as_str().unwrap_or_default().is_empty() {
++        methods.push(MfaMethod::Totp);
++        methods.push(MfaMethod::Backup);
++    }
+     MfaChallenge {
+         ticket: answer["ticket"].as_str().unwrap_or_default().to_owned(),
+         methods,
 diff --git a/crates/dc-auth/src/credentials.rs b/crates/dc-auth/src/credentials.rs
 index 5a5f2fd7..b5a84580 100644
 --- a/crates/dc-auth/src/credentials.rs
