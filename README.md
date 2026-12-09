@@ -73,8 +73,7 @@ tokens are kept in `localStorage`. Requirements, settings and failure modes are 
 - **0.5.4 rebase** (`f7666cf6`): the wasm client builds (171.3 MB, bound to 202.9 MB with
   wasm-bindgen 0.2.130) and renders the full UI on WebGPU and WebGL2 — DM history and composer,
   zero `cdn.discordapp.com` requests. Desktop `cargo check -p gravecord` is green.
-- Desktop release binary (the 0.5.2 build, still the installed app): Spacebar endpoints compiled in, title **Spacebar**, the real client
-  logs in and renders on the Spacebar instance.
+- Desktop release binary (0.5.4, 139 MB): Spacebar endpoints compiled in, title **Spacebar**, starts and connects to the instance.
 - Web: the **real client** (not the demo shell) runs in Chromium against the instance —
   gateway READY, guilds/channels, message history and sending, DMs, avatars and icons, real
   `gg sans` fonts, copy/paste, and account tokens persisted in `localStorage`.
