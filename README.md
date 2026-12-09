@@ -19,7 +19,7 @@ wasm-specific ones.
 ```
 desktop/   the Windows client: build workflow + the fork's desktop-side changes
 web/       the wasm web client (GPUI on wasm) + the framework demo
-patches/   the fork's diff against gravecord, and the pinned Zed patches
+patches/   the fork's diff against gravecord, the pinned Zed patches, and rebrand/ (JSON profiles)
 scripts/   vendor setup for the pinned GPUI checkout
 ```
 
