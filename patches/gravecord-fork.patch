@@ -51,10 +51,78 @@ index db3d079f..866e6383 100644
 +/.rebrand-backup/
 +/.rebrand-manifest.json
 diff --git a/Cargo.lock b/Cargo.lock
-index d1b4b5c4..1dbcfd57 100644
+index d1b4b5c4..c8cf7608 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -302,6 +302,20 @@ version = "0.13.0"
+@@ -12,6 +12,18 @@ dependencies = [
+  "uuid",
+ ]
+ 
++[[package]]
++name = "accesskit_android"
++version = "0.7.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8e27dedd5e1932e1f52fedcde681bc2ae4213df53bad5b295103aa36b1d0ffb6"
++dependencies = [
++ "accesskit",
++ "accesskit_consumer",
++ "jni 0.21.1",
++ "log",
++]
++
+ [[package]]
+ name = "accesskit_atspi_common"
+ version = "0.19.1"
+@@ -225,6 +237,48 @@ dependencies = [
+  "pkg-config",
+ ]
+ 
++[[package]]
++name = "android-activity"
++version = "0.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0f2a1bb052857d5dd49572219344a7332b31b76405648eabac5bc68978251bcd"
++dependencies = [
++ "android-properties",
++ "bitflags 2.13.2",
++ "cc",
++ "jni 0.22.4",
++ "libc",
++ "log",
++ "ndk",
++ "ndk-context",
++ "ndk-sys",
++ "num_enum",
++ "thiserror 2.0.21",
++]
++
++[[package]]
++name = "android-properties"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fc7eb209b1518d6bb87b283c20095f5228ecda460da70b44f0802523dea6da04"
++
++[[package]]
++name = "android_log-sys"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "84521a3cf562bc62942e294181d9eef17eb38ceb8c68677bc49f144e4c3d4f8d"
++
++[[package]]
++name = "android_logger"
++version = "0.15.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "dbb4e440d04be07da1f1bf44fb4495ebd58669372fe0cffa6e48595ac5bd88a3"
++dependencies = [
++ "android_log-sys",
++ "env_filter",
++ "log",
++]
++
+ [[package]]
+ name = "android_system_properties"
+ version = "0.1.6"
+@@ -302,6 +356,20 @@ version = "0.13.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "d301b3b94cb4b2f23d7917810addbbaff90738e0ca2be692bd027e70d7e0330c"
  
@@ -75,7 +143,7 @@ index d1b4b5c4..1dbcfd57 100644
  [[package]]
  name = "ar_archive_writer"
  version = "0.5.3"
-@@ -1971,6 +1985,7 @@ dependencies = [
+@@ -1971,6 +2039,7 @@ dependencies = [
   "tracing",
   "tracing-subscriber",
   "uuid",
@@ -83,7 +151,7 @@ index d1b4b5c4..1dbcfd57 100644
   "windows-sys 0.61.2",
   "wreq",
   "zeroize",
-@@ -2029,12 +2044,20 @@ dependencies = [
+@@ -2029,12 +2098,20 @@ dependencies = [
   "dc-proto",
   "flate2",
   "futures-util",
@@ -104,7 +172,7 @@ index d1b4b5c4..1dbcfd57 100644
   "zstd 0.13.4",
  ]
  
-@@ -2076,6 +2099,24 @@ dependencies = [
+@@ -2076,6 +2153,24 @@ dependencies = [
   "zeroize",
  ]
  
@@ -129,7 +197,7 @@ index d1b4b5c4..1dbcfd57 100644
  [[package]]
  name = "dc-intl"
  version = "0.0.0"
-@@ -2145,6 +2186,7 @@ dependencies = [
+@@ -2145,6 +2240,7 @@ dependencies = [
   "thiserror 2.0.21",
   "toml 0.9.12+spec-1.1.0",
   "uuid",
@@ -137,7 +205,7 @@ index d1b4b5c4..1dbcfd57 100644
   "windows-sys 0.61.2",
  ]
  
-@@ -2191,6 +2233,7 @@ dependencies = [
+@@ -2191,6 +2287,7 @@ dependencies = [
   "regex",
   "serde_json",
   "unicode-normalization",
@@ -145,7 +213,7 @@ index d1b4b5c4..1dbcfd57 100644
  ]
  
  [[package]]
-@@ -2278,6 +2321,23 @@ dependencies = [
+@@ -2278,6 +2375,23 @@ dependencies = [
   "wry",
  ]
  
@@ -169,7 +237,42 @@ index d1b4b5c4..1dbcfd57 100644
  [[package]]
  name = "dc-winaudio"
  version = "0.0.0"
-@@ -3520,6 +3580,64 @@ version = "0.3.4"
+@@ -2709,6 +2823,16 @@ dependencies = [
+  "syn 2.0.119",
+ ]
+ 
++[[package]]
++name = "env_filter"
++version = "0.1.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1bf3c259d255ca70051b30e2e95b5446cdb8949ac4cd22c0d7fd634d89f568e2"
++dependencies = [
++ "log",
++ "regex",
++]
++
+ [[package]]
+ name = "equator"
+ version = "0.4.2"
+@@ -2735,6 +2859,17 @@ version = "1.0.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
+ 
++[[package]]
++name = "erased-serde"
++version = "0.4.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1e59b668157f32d3459d4bd634861a06ffa2503a461ca5f0916b9f0252605e66"
++dependencies = [
++ "serde",
++ "serde_core",
++ "typeid",
++]
++
+ [[package]]
+ name = "errno"
+ version = "0.3.14"
+@@ -3520,6 +3655,64 @@ version = "0.3.4"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
  
@@ -234,7 +337,7 @@ index d1b4b5c4..1dbcfd57 100644
  [[package]]
  name = "glow"
  version = "0.18.0"
-@@ -3605,6 +3723,7 @@ dependencies = [
+@@ -3605,6 +3798,7 @@ dependencies = [
   "image",
   "inventory",
   "itertools 0.14.0",
@@ -242,7 +345,7 @@ index d1b4b5c4..1dbcfd57 100644
   "libc",
   "log",
   "lyon",
-@@ -3641,6 +3760,8 @@ dependencies = [
+@@ -3641,11 +3835,36 @@ dependencies = [
   "usvg",
   "uuid",
   "waker-fn",
@@ -251,7 +354,44 @@ index d1b4b5c4..1dbcfd57 100644
   "web-time",
   "windows 0.62.2",
   "zed-scap",
-@@ -3925,7 +4046,7 @@ dependencies = [
+ ]
+ 
++[[package]]
++name = "gpui-android"
++version = "0.1.0"
++dependencies = [
++ "accesskit_android",
++ "android-activity",
++ "android_logger",
++ "anyhow",
++ "futures",
++ "gpui",
++ "gpui_wgpu",
++ "jni 0.22.4",
++ "libc",
++ "log",
++ "ndk",
++ "ndk-context",
++ "ndk-sys",
++ "parking_lot 0.12.5",
++ "raw-window-handle",
++ "rustc-hash 2.1.3",
++ "uuid",
++]
++
+ [[package]]
+ name = "gpui_apple"
+ version = "0.1.0"
+@@ -3915,6 +4134,8 @@ dependencies = [
+ name = "gravecord"
+ version = "0.5.4"
+ dependencies = [
++ "android-activity",
++ "android_logger",
+  "anyhow",
+  "base64 0.22.1",
+  "chrono",
+@@ -3925,7 +4146,7 @@ dependencies = [
   "dc-detect",
   "dc-gateway",
   "dc-hotkey",
@@ -260,13 +400,14 @@ index d1b4b5c4..1dbcfd57 100644
   "dc-intl",
   "dc-markdown",
   "dc-media",
-@@ -3943,10 +4064,13 @@ dependencies = [
+@@ -3943,10 +4164,14 @@ dependencies = [
   "embed-resource",
   "flate2",
   "futures-util",
 + "getrandom 0.2.17",
 + "gloo-timers 0.3.0",
   "gpui",
++ "gpui-android",
   "gpui_platform",
   "iana-time-zone",
   "image",
@@ -274,7 +415,7 @@ index d1b4b5c4..1dbcfd57 100644
   "ksni",
   "log",
   "md-5",
-@@ -3959,7 +4083,7 @@ dependencies = [
+@@ -3959,7 +4184,7 @@ dependencies = [
   "raw-window-handle",
   "realfft",
   "regex",
@@ -283,7 +424,7 @@ index d1b4b5c4..1dbcfd57 100644
   "resvg",
   "serde",
   "serde_json",
-@@ -3979,6 +4103,10 @@ dependencies = [
+@@ -3979,6 +4204,10 @@ dependencies = [
   "ureq",
   "url",
   "uuid",
@@ -294,7 +435,32 @@ index d1b4b5c4..1dbcfd57 100644
   "windows 0.62.2",
   "wuff",
   "zbus",
-@@ -8125,6 +8253,23 @@ dependencies = [
+@@ -3987,6 +4216,16 @@ dependencies = [
+  "zsync-rs",
+ ]
+ 
++[[package]]
++name = "gravecord-android"
++version = "0.5.4"
++dependencies = [
++ "android-activity",
++ "android_logger",
++ "gravecord",
++ "log",
++]
++
+ [[package]]
+ name = "group"
+ version = "0.13.0"
+@@ -5563,6 +5802,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+ dependencies = [
+  "serde_core",
++ "value-bag",
+ ]
+ 
+ [[package]]
+@@ -8125,6 +8365,23 @@ dependencies = [
   "webpki-roots 1.0.11",
  ]
  
@@ -318,7 +484,7 @@ index d1b4b5c4..1dbcfd57 100644
  [[package]]
  name = "resvg"
  version = "0.46.0"
-@@ -8365,6 +8510,15 @@ dependencies = [
+@@ -8365,6 +8622,15 @@ dependencies = [
   "unicode-script",
  ]
  
@@ -334,7 +500,109 @@ index d1b4b5c4..1dbcfd57 100644
  [[package]]
  name = "ryu"
  version = "1.0.23"
-@@ -10308,6 +10462,12 @@ dependencies = [
+@@ -8577,6 +8843,15 @@ dependencies = [
+  "syn 3.0.9",
+ ]
+ 
++[[package]]
++name = "serde_fmt"
++version = "1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6e497af288b3b95d067a23a4f749f2861121ffcb2f6d8379310dcda040c345ed"
++dependencies = [
++ "serde_core",
++]
++
+ [[package]]
+ name = "serde_json"
+ version = "1.0.154"
+@@ -9151,6 +9426,85 @@ dependencies = [
+  "ztracing",
+ ]
+ 
++[[package]]
++name = "sval"
++version = "2.22.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b81b254da21fe1fcc4e3a74fe39b46e25e3a863078f8b71c954d47f84889dbc6"
++
++[[package]]
++name = "sval_buffer"
++version = "2.22.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "50be352d2822ffafb59e3e2ddac9d5ee60f2eeadbb7b5a2a951b9f3651e87a6f"
++dependencies = [
++ "sval",
++ "sval_ref",
++ "zerocopy 0.8.63",
++]
++
++[[package]]
++name = "sval_dynamic"
++version = "2.22.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b048ca293b998d9a45659159f94a64063791e74cdc670164943dbb434405573d"
++dependencies = [
++ "sval",
++]
++
++[[package]]
++name = "sval_fmt"
++version = "2.22.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e6b5888e40f80568733217f27b7317b845f463400ced36c424b1a804730e53b2"
++dependencies = [
++ "itoa",
++ "ryu",
++ "sval",
++]
++
++[[package]]
++name = "sval_json"
++version = "2.22.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e17664d6bb6b74947afaab9d7c991caa9bf5638d4dee16fcbef637f440796049"
++dependencies = [
++ "itoa",
++ "ryu",
++ "sval",
++]
++
++[[package]]
++name = "sval_nested"
++version = "2.22.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "07c059969ca5ca163ea7fef6c9661758973d17691aba92abdcf5c428f4ec122c"
++dependencies = [
++ "sval",
++ "sval_buffer",
++ "sval_ref",
++]
++
++[[package]]
++name = "sval_ref"
++version = "2.22.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "42d6b29ff568c85c87561807f51d2adfff4b6016c6363133f7cd1652a12548f3"
++dependencies = [
++ "sval",
++]
++
++[[package]]
++name = "sval_serde"
++version = "2.22.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8f33ec9edc42b12764d5c90ca0a1d84189c6bde81ed27507f1e661c6e4e05853"
++dependencies = [
++ "serde_core",
++ "sval",
++ "sval_nested",
++]
++
+ [[package]]
+ name = "svg_fmt"
+ version = "0.4.5"
+@@ -10308,6 +10662,12 @@ dependencies = [
   "thiserror 2.0.21",
  ]
  
@@ -347,15 +615,71 @@ index d1b4b5c4..1dbcfd57 100644
  [[package]]
  name = "typed-builder"
  version = "0.23.2"
+@@ -10328,6 +10688,12 @@ dependencies = [
+  "syn 2.0.119",
+ ]
+ 
++[[package]]
++name = "typeid"
++version = "1.0.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bc7d623258602320d5c55d1bc22793b57daff0ec7efc270ea7d55ce1d5f5471c"
++
+ [[package]]
+ name = "typenum"
+ version = "1.20.1"
+@@ -10573,6 +10939,42 @@ dependencies = [
+  "wasm-bindgen",
+ ]
+ 
++[[package]]
++name = "value-bag"
++version = "1.14.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2799ffb329a792ecfd902b71306c8a815a6ef1c0470fa9953a6aa4d4cecbe511"
++dependencies = [
++ "value-bag-serde1",
++ "value-bag-sval2",
++]
++
++[[package]]
++name = "value-bag-serde1"
++version = "1.14.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0941feceafbe7a8f59ea1096d45b97002884a41306315ad797b3684b63a81d8c"
++dependencies = [
++ "erased-serde",
++ "serde_core",
++ "serde_fmt",
++]
++
++[[package]]
++name = "value-bag-sval2"
++version = "1.14.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "839752af8179287d27eb2b94164641b1ede9e60ab7424163388dc21ebd0508cd"
++dependencies = [
++ "sval",
++ "sval_buffer",
++ "sval_dynamic",
++ "sval_fmt",
++ "sval_json",
++ "sval_ref",
++ "sval_serde",
++]
++
+ [[package]]
+ name = "version-compare"
+ version = "0.2.1"
 diff --git a/Cargo.toml b/Cargo.toml
-index d9c2eb4d..ff6c9fc1 100644
+index d9c2eb4d..5c5e5c7c 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -1,13 +1,13 @@
  [workspace]
  resolver = "3"
 -members = ["app", "crates/*", "xtask"]
-+members = ["app", "crates/*", "xtask", "app-web"]
++members = ["app", "app-android", "crates/*", "xtask", "app-web"]
  exclude = ["vendor", "third_party"]
  
  [workspace.package]
@@ -367,6 +691,53 @@ index d9c2eb4d..ff6c9fc1 100644
  
  [workspace.dependencies]
  anyhow = "1"
+diff --git a/app-android/Cargo.toml b/app-android/Cargo.toml
+new file mode 100644
+index 00000000..b4d6f7d0
+--- /dev/null
++++ b/app-android/Cargo.toml
+@@ -0,0 +1,22 @@
++[package]
++name = "gravecord-android"
++version = "0.5.4"
++edition.workspace = true
++license.workspace = true
++publish.workspace = true
++repository.workspace = true
++
++# The Android APK's native library: `android-activity` calls `android_main`, which hands the
++# platform to `gravecord::run_android` in the app crate. Kept separate from `app` because that
++# crate is an rlib on purpose (a cdylib there would slow every desktop release build).
++[lib]
++name = "gravecord_android"
++crate-type = ["cdylib"]
++
++[dependencies]
++gravecord = { path = "../app" }
++log = "0.4"
++
++[target.'cfg(target_os = "android")'.dependencies]
++android-activity = { version = "0.6.1", features = ["native-activity"] }
++android_logger = "0.15"
+diff --git a/app-android/src/lib.rs b/app-android/src/lib.rs
+new file mode 100644
+index 00000000..56914051
+--- /dev/null
++++ b/app-android/src/lib.rs
+@@ -0,0 +1,13 @@
++//! The Android APK's native entry point.
++//!
++//! `android-activity` (native-activity) loads this cdylib and calls [`android_main`] on its
++//! dedicated thread; the real work is [`gravecord::run_android`], which initialises the GPUI
++//! Android platform and runs the client's normal startup path.
++
++#[cfg(target_os = "android")]
++#[unsafe(no_mangle)]
++fn android_main(app: android_activity::AndroidApp) {
++    if let Err(error) = gravecord::run_android(app) {
++        log::error!("gravecord android: startup failed: {error:#}");
++    }
++}
 diff --git a/app-web/Cargo.toml b/app-web/Cargo.toml
 new file mode 100644
 index 00000000..93d7a3af
@@ -51540,7 +51911,7 @@ index 00000000..bcbc3eae
 +}
 \ No newline at end of file
 diff --git a/app/Cargo.toml b/app/Cargo.toml
-index ffde09f5..601440f2 100644
+index ffde09f5..abed2a29 100644
 --- a/app/Cargo.toml
 +++ b/app/Cargo.toml
 @@ -6,6 +6,12 @@ license.workspace = true
@@ -51586,7 +51957,7 @@ index ffde09f5..601440f2 100644
  dc-webauthn.workspace = true
  gpui = { path = "../vendor/zed/crates/gpui", default-features = false, features = ["windows-manifest"] }
 -gpui_platform = { path = "../vendor/zed/crates/gpui_platform" }
-+gpui_platform = { path = "../vendor/zed/crates/gpui_platform", default-features = false }
++
  crc32fast = "1.5"
  image = { version = "0.25", default-features = false, features = ["png", "jpeg", "ico", "webp", "gif"] }
  # The emoji sheets are read a band of rows at a time (`net.rs::SheetRows`): the version `image` decodes PNGs with.
@@ -51612,7 +51983,7 @@ index ffde09f5..601440f2 100644
  url.workspace = true
  # Styled display names (Nitro name effects) are drawn from glyph outlines: ttf-parser (MIT OR Apache-2.0, already pulled in by
  # gpui) reads the outlines, tiny-skia (BSD-3-Clause, already pulled in by rasterlottie) fills and strokes them.
-@@ -85,6 +78,95 @@ unicode-bidi = "0.3"
+@@ -85,6 +78,105 @@ unicode-bidi = "0.3"
  wuff = "0.2"
  zstd.workspace = true
  
@@ -51620,6 +51991,16 @@ index ffde09f5..601440f2 100644
 +# the embedded web views. A browser has no equivalents for any of them, so they stay out of the
 +# wasm graph entirely Ã¢â‚¬â€ which also keeps `tokio/net` (and therefore mio) off that build. Their
 +# call sites in `app/src` get `#[cfg(not(target_arch = "wasm32"))]` gates in turn.
++# gpui_platform's `current_platform` has no Android arm; the Android platform comes from
++# gpui-android instead (see `lib.rs::run_android`).
++[target.'cfg(not(target_os = "android"))'.dependencies]
++gpui_platform = { path = "../vendor/zed/crates/gpui_platform", default-features = false }
++
++[target.'cfg(target_os = "android")'.dependencies]
++gpui-android = { path = "../../gravecord-web/android/gpui-android" }
++android-activity = { version = "0.6.1", features = ["native-activity"] }
++android_logger = "0.15"
++
 +[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 +dc-auth.workspace = true
 +# Clips pulls dc-media (and openh264) for its encoding: out of the browser graph with it.
@@ -52538,10 +52919,10 @@ index 5d4490b9..a365ccd3 100644
  #[cfg(test)]
 diff --git a/app/src/lib.rs b/app/src/lib.rs
 new file mode 100644
-index 00000000..a9672e23
+index 00000000..97944300
 --- /dev/null
 +++ b/app/src/lib.rs
-@@ -0,0 +1,1586 @@
+@@ -0,0 +1,1680 @@
 +//! The gravecord client as a library: every module the desktop binary and the browser build
 +//! share, so both compile this same code.
 +//!
@@ -52661,7 +53042,9 @@ index 00000000..a9672e23
 +    App, AssetSource, Bounds, SharedString, TextRenderingMode, TitlebarOptions,
 +    WindowOptions, prelude::*, px, size,
 +};
++#[cfg(not(target_os = "android"))]
 +use gpui_platform::application;
++
 +use std::borrow::Cow;
 +use std::cell::RefCell;
 +use std::path::{Path, PathBuf};
@@ -52674,22 +53057,42 @@ index 00000000..a9672e23
 +
 +impl AssetSource for Assets {
 +    fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
-+        Ok(std::fs::read(self.root.join(path)).ok().map(Cow::Owned))
++        // An APK has no `app/assets` folder to read: Android uses the tree embedded at build time.
++        #[cfg(target_os = "android")]
++        {
++            let _ = &self.root;
++            Ok(embedded_assets::load(path).map(Cow::Borrowed))
++        }
++        #[cfg(not(target_os = "android"))]
++        {
++            Ok(std::fs::read(self.root.join(path)).ok().map(Cow::Owned))
++        }
 +    }
 +
 +    fn list(&self, path: &str) -> gpui::Result<Vec<SharedString>> {
-+        Ok(std::fs::read_dir(self.root.join(path))?
-+            .filter_map(|entry| {
-+                Some(
-+                    entry
-+                        .ok()?
-+                        .file_name()
-+                        .to_string_lossy()
-+                        .into_owned()
-+                        .into(),
-+                )
-+            })
-+            .collect())
++        #[cfg(target_os = "android")]
++        {
++            let _ = &self.root;
++            Ok(embedded_assets::list(path)
++                .into_iter()
++                .map(SharedString::from)
++                .collect())
++        }
++        #[cfg(not(target_os = "android"))]
++        {
++            Ok(std::fs::read_dir(self.root.join(path))?
++                .filter_map(|entry| {
++                    Some(
++                        entry
++                            .ok()?
++                            .file_name()
++                            .to_string_lossy()
++                            .into_owned()
++                            .into(),
++                    )
++                })
++                .collect())
++        }
 +    }
 +}
 +
@@ -53225,6 +53628,74 @@ index 00000000..a9672e23
 +    spawn_background_font_load(cx, None);
 +}
 +
++/// The GPUI `Application` for this platform: the desktop/web one from `gpui_platform`,
++/// or, on Android, the NDK + wgpu platform initialised by [`run_android`].
++fn platform_application() -> gpui::Application {
++    #[cfg(not(target_os = "android"))]
++    {
++        application()
++    }
++    #[cfg(target_os = "android")]
++    {
++        let platform = ANDROID_PLATFORM
++            .get()
++            .expect("run_android initialises the Android platform before the app starts");
++        gpui::Application::with_platform(
++            gpui_android::android::SharedPlatform::new(std::sync::Arc::clone(platform)).into_rc(),
++        )
++    }
++}
++
++/// The Android platform, stored by [`run_android`] for [`platform_application`].
++#[cfg(target_os = "android")]
++static ANDROID_PLATFORM: std::sync::OnceLock<std::sync::Arc<gpui_android::android::AndroidPlatform>> =
++    std::sync::OnceLock::new();
++
++/// The Android entry point: `android-activity`'s native-activity glue calls this on its
++/// dedicated thread (from the APK cdylib's `android_main`). It initialises the GPUI Android
++/// platform, then runs the same startup path as the desktop [`run`].
++#[cfg(target_os = "android")]
++pub fn run_android(android_app: android_activity::AndroidApp) -> Result<()> {
++    android_logger::init_once(
++        android_logger::Config::default()
++            .with_max_level(log::LevelFilter::Info)
++            .with_tag("gravecord"),
++    );
++    gpui_android::android::jni::install_panic_hook();
++    gpui_android::android::jni::init_platform(&android_app);
++    log::info!("android: platform initialised");
++
++    // Android has no `%LOCALAPPDATA%`/`$HOME`: point the client's data, cache and temp folders at the
++    // app's own sandbox directories before anything reads them. `storage::data_dir` uses
++    // `$XDG_CONFIG_HOME` off Windows, and `std::env::temp_dir` uses `$TMPDIR`.
++    match android_app.internal_data_path() {
++        Some(files) => {
++            let cache = files.join("cache");
++            let _ = std::fs::create_dir_all(&cache);
++            // SAFETY: native startup, on the android-activity thread, before the client reads them.
++            unsafe {
++                std::env::set_var("XDG_CONFIG_HOME", &files);
++                std::env::set_var("TMPDIR", &cache);
++                std::env::set_var("HOME", &files);
++            }
++            log::info!(
++                "android: data dir {}, cache dir {}",
++                files.display(),
++                cache.display()
++            );
++        }
++        None => log::warn!("android: internal_data_path() is None; storage will be unavailable"),
++    }
++
++    let shared = gpui_android::android::jni::shared_platform()
++        .context("the Android platform failed to initialise")?;
++    let _ = ANDROID_PLATFORM.set(shared.0);
++    log::info!("android: entering the client startup path");
++    let result = run();
++    log::info!("android: startup path returned");
++    result
++}
++
 +#[cfg(not(target_arch = "wasm32"))]
 +pub fn run() -> Result<()> {
 +    let process_started = std::time::Instant::now();
@@ -53350,6 +53821,10 @@ index 00000000..a9672e23
 +        dc_voice::voice_player::set_silent(true);
 +    }
 +    notifications::configure_process();
++    // An APK has no `app/assets` beside an executable: Android reads the embedded tree (see `Assets`).
++    #[cfg(target_os = "android")]
++    let assets_root = PathBuf::new();
++    #[cfg(not(target_os = "android"))]
 +    let assets_root = find_assets().context(
 +        "The program files are incomplete: the app/assets folder was not found next to gravecord.exe. Reinstall gravecord.",
 +    )?;
@@ -53412,7 +53887,7 @@ index 00000000..a9672e23
 +    if let Some(path) = mem_report::requested_path() {
 +        mem_report::write(&path, &[], false, "before the window");
 +    }
-+    application()
++    platform_application()
 +        .with_assets(Assets { root: assets_root })
 +        .run(move |cx: &mut App| {
 +            // Chromium draws this UI with grayscale antialiasing.
@@ -53947,16 +54422,16 @@ index 00000000..a9672e23
 +}
 +
 +
-+#[cfg(target_arch = "wasm32")]
++#[cfg(any(target_arch = "wasm32", target_os = "android"))]
 +mod embedded_assets {
 +    include!(concat!(env!("OUT_DIR"), "/embedded_assets.rs"));
 +}
 +
-+/// The browser's asset source: the `app/assets` tree embedded at build time (`build.rs`).
-+#[cfg(target_arch = "wasm32")]
++/// The browser's and Android's asset source: the `app/assets` tree embedded at build time (`build.rs`).
++#[cfg(any(target_arch = "wasm32", target_os = "android"))]
 +struct EmbeddedAssets;
 +
-+#[cfg(target_arch = "wasm32")]
++#[cfg(any(target_arch = "wasm32", target_os = "android"))]
 +impl AssetSource for EmbeddedAssets {
 +    fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
 +        Ok(embedded_assets::load(path).map(Cow::Borrowed))
@@ -125309,6 +125784,22 @@ index eda49d7a..62c7a5b1 100644
          json!({"type": 9,
              "components": [{"type": 10, "content": "**Section with a link button**"}],
              "accessory": link(Some("Open docs"), None, DOCS)}),
+diff --git a/app/src/window_frame.rs b/app/src/window_frame.rs
+index 0efeb895..56033382 100644
+--- a/app/src/window_frame.rs
++++ b/app/src/window_frame.rs
+@@ -80,6 +80,11 @@ pub fn wanted() -> WindowDecorations {
+ 
+ /// Whether gravecord's own window buttons show: always on Windows, on Linux only while it draws the frame.
+ pub fn own_window_controls() -> bool {
++    // A page or an Android window has no OS title bar to replace: these are desktop chrome.
++    // Embedded wasm hosts that want them can opt in later with a feature/env switch.
++    if cfg!(any(target_arch = "wasm32", target_os = "android")) {
++        return false;
++    }
+     !cfg!(target_os = "linux") || CLIENT.load(Ordering::Relaxed)
+ }
+ 
 diff --git a/app/src/window_state.rs b/app/src/window_state.rs
 index afdc665a..4f88f020 100644
 --- a/app/src/window_state.rs
@@ -127957,6 +128448,32 @@ index 412ae1fe..6db2e53d 100644
      ("linux", "mJwTU+"),
      ("lmk if you need another for the group", "2ziAWp"),
      ("locke, mallow, and graggle", "YAgqmE"),
+diff --git a/crates/dc-media/Cargo.toml b/crates/dc-media/Cargo.toml
+index 9bcdfe30..a2968d20 100644
+--- a/crates/dc-media/Cargo.toml
++++ b/crates/dc-media/Cargo.toml
+@@ -14,12 +14,20 @@ sim = []
+ 
+ [dependencies]
+ openh264.workspace = true
+-rav1d.workspace = true
++
+ rtrb.workspace = true
+ thiserror.workspace = true
+ tracing.workspace = true
+ zune-jpeg = "0.5"
+ 
++# rav1d's arm64 assembly needs a generated asm-offsets.h that its build script cannot
++# produce when cross-compiling for Android, so Android gets the pure-Rust decoder.
++[target.'cfg(target_os = "android")'.dependencies]
++rav1d = { version = "=1.1.0", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }
++
++[target.'cfg(not(target_os = "android"))'.dependencies]
++rav1d.workspace = true
++
+ [target.'cfg(windows)'.dependencies]
+ windows-core = "0.62"
+ windows = { version = "0.62", features = [
 diff --git a/crates/dc-proto/Cargo.toml b/crates/dc-proto/Cargo.toml
 index 831ff098..84d4c1e3 100644
 --- a/crates/dc-proto/Cargo.toml
