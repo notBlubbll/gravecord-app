@@ -1,0 +1,21 @@
+[package]
+name = "gpui-android-app"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Trivial GPUI app for Android, built on gpui-android: end-to-end proof of the platform layer"
+
+[workspace]
+
+[lib]
+name = "gpui_android_app"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gpui-android = { path = "../gpui-android" }
+gpui = { path = "../../../gravecord/vendor/zed/crates/gpui", default-features = false }
+log = "0.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+android-activity = { version = "0.6.1", features = ["native-activity"] }
+android_logger = "0.15"

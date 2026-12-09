@@ -10,3 +10,14 @@
 /apk/build/
 /apk/local.properties
 /apk-out/
+
+# gpui-android: the GPUI Android platform layer and its trivial app
+/gpui-android/target
+/gpui-android-app/target
+
+# gpui APK host (Gradle outputs, the built .so, machine-local SDK path)
+/apk-gpui/.gradle/
+/apk-gpui/build/
+/apk-gpui/app/build/
+/apk-gpui/local.properties
+/apk-gpui/app/src/main/jniLibs/**/*.so

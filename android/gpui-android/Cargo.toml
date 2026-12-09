@@ -1,0 +1,56 @@
+[package]
+name = "gpui-android"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Android platform layer for GPUI (ported from gpui-mobile), built against this tree's vendor/zed gpui"
+
+# Standalone workspace: this crate is nested under the spacebar-core package dir.
+[workspace]
+
+[lib]
+name = "gpui_android"
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[features]
+default = ["deeplink", "media_session"]
+deeplink = []
+media_session = []
+
+[dependencies]
+anyhow = "1"
+futures = "0.3"
+log = { version = "0.4", features = ["kv_unstable_serde", "serde"] }
+parking_lot = "0.12"
+raw-window-handle = "0.6"
+rustc-hash = "2"
+uuid = { version = "1", features = ["v5"] }
+
+# GPUI core + wgpu renderer from this tree's vendored zed, not the published
+# gpui-pre snapshot gpui-mobile uses.
+gpui = { path = "../../../gravecord/vendor/zed/crates/gpui", default-features = false }
+gpui_wgpu = { path = "../../../gravecord/vendor/zed/crates/gpui_wgpu" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22"
+libc = "0.2"
+# Baseline nativewindow feature set: api-level-31 links symbols that fail to
+# dlopen on older Android releases.
+ndk = { version = "0.9", features = ["nativewindow"] }
+ndk-context = "0.1"
+ndk-sys = "0.6"
+# AccessKit's Android adapter (injects the a11y delegate; embedded-dex carries
+# its Java class). 0.7.5 needs accesskit ^0.24.1, matching gpui's accesskit 0.24.
+accesskit_android = { version = "=0.7.5", features = ["embedded-dex"] }
+android-activity = { version = "0.6.1", features = ["native-activity"] }
+android_logger = "0.15"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[profile.dev]
+opt-level = 0
+debug = true
