@@ -191,13 +191,33 @@
           : "");
 
         const openMfa = (body) => {
+          const nested = body.mfa && typeof body.mfa === "object" ? body.mfa : {};
+          const flags = {
+            webauthn: typeof body.webauthn === "string" && body.webauthn ? body.webauthn : null,
+            totp: body.totp === true || body.totp === "true" || nested.totp === true,
+            backup: body.backup === true || body.backup === "true" || nested.backup === true,
+            sms: body.sms === true || body.sms === "true" || nested.sms === true,
+          };
+          const listed = body.mfa_methods || body.methods || nested.mfa_methods || nested.methods || [];
+          if (Array.isArray(listed)) {
+            for (const entry of listed) {
+              const type = typeof entry === "string" ? entry : entry && (entry.type || entry.method);
+              if (type === "webauthn" && entry && typeof entry.challenge === "string") flags.webauthn = entry.challenge;
+              if (type === "totp") flags.totp = true;
+              if (type === "backup") flags.backup = true;
+              if (type === "sms") flags.sms = true;
+            }
+          }
+          // Spacebar answers `mfa: true` + `ticket` without the per-method booleans; the code
+          // methods are the safe fallback (the desktop dialog would otherwise open an empty Select).
+          if (!flags.webauthn && !flags.totp && !flags.backup && !flags.sms && body.ticket) {
+            flags.totp = true;
+            flags.backup = true;
+          }
           mfa = {
             ticket: body.ticket,
-            loginInstanceId: body.login_instance_id ?? null,
-            webauthn: body.webauthn || null,
-            totp: !!body.totp,
-            backup: !!body.backup,
-            sms: !!body.sms,
+            loginInstanceId: body.login_instance_id ?? nested.login_instance_id ?? null,
+            ...flags,
             step: null,
             phone: null,
             error: null,
