@@ -43,6 +43,8 @@ media and the app name all follow the switch.
 
 ```bat
 git clone https://github.com/LoreanXavier/gravecord gravecord
+git -C gravecord checkout 8da9652b
+:: the fork patch is diffed against 8da9652b (0.5.2 + the #180 UI fix)
 git -C gravecord apply ..\patches\gravecord-fork.patch
 desktop\build-vcvars.bat ..\gravecord
 ```
@@ -51,12 +53,15 @@ desktop\build-vcvars.bat ..\gravecord
 
 ```bat
 :: in the gravecord checkout, with the fork patch applied and the pinned vendor tree set up
+git -C gravecord checkout 8da9652b
 git -C gravecord apply ..\patches\gravecord-fork.patch
 gravecord\build-real-web.bat
 :: then, from the gravecord checkout:
 ::   python serve-web.py
 ::   open http://127.0.0.1:8081/index-app.html
 ```
+
+A plain clone now lands on 0.5.4, so check `8da9652b` out first — that is the upstream commit the fork patch is diffed against. The 44 MB `upstream-nightly/gravecord-setup.exe` the merge commit carries is a build artifact and is deliberately not part of the patch.
 
 The page signs in with a token (`#t=<token>`) or the built-in email/password/token card;
 tokens are kept in `localStorage`. Requirements, settings and failure modes are listed in
