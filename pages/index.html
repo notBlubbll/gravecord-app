@@ -253,6 +253,12 @@
           };
 
           if (mfa.step === "select") {
+            // Last resort: never show an empty Select (a ticket with no method flags would
+            // otherwise render nothing at all). The code methods are safe to offer.
+            if (!mfa.webauthn && !mfa.totp && !mfa.backup && !mfa.sms) {
+              mfa.totp = true;
+              mfa.backup = true;
+            }
             if (mfa.webauthn) item("mfa-pick-webauthn", "Use a passkey or security key", "webauthn");
             if (mfa.totp) item("mfa-pick-totp", "Use your authenticator app", "totp");
             if (mfa.backup) item("mfa-pick-backup", "Use a backup code", "backupWarning");
