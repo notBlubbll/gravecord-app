@@ -58844,7 +58844,7 @@ index c67b7a3a..c0e62d55 100644
          std::thread::sleep(Duration::from_millis(100));
      }
 diff --git a/app/src/shell.rs b/app/src/shell.rs
-index 680ae421..6844f8f0 100644
+index 680ae421..37c24f2a 100644
 --- a/app/src/shell.rs
 +++ b/app/src/shell.rs
 @@ -1,4 +1,4 @@
@@ -59029,7 +59029,7 @@ index 680ae421..6844f8f0 100644
          }
          let root = cx.new(|cx| Root::new(request_tx, hook_tx, cx));
          root.update(cx, |root, cx| {
-@@ -315,25 +404,30 @@ impl Shell {
+@@ -315,25 +404,47 @@ impl Shell {
          let token = self.token.take();
          if self.persist {
              let store = self.store.clone();
@@ -59051,6 +59051,23 @@ index 680ae421..6844f8f0 100644
 +            // (`dc-auth`), so the token is only dropped here.
 +            #[cfg(target_arch = "wasm32")]
 +            let _ = token;
++        }
++        // A page's sign-in card is the HTML layer: it hides itself while `gravecord.token` is in
++        // localStorage. `store.forget(ACTIVE)` only clears `gravecord/session`, so drop the page
++        // token too and reload — otherwise logout leaves the card hidden behind the blank wasm
++        // shell with the old token still readable.
++        #[cfg(target_arch = "wasm32")]
++        {
++            if let Some(storage) = web_sys::window()
++                .and_then(|window| window.local_storage().ok().flatten())
++            {
++                let _ = storage.remove_item("gravecord.token");
++                let _ = storage.remove_item("gravecord/session");
++            }
++            if let Some(window) = web_sys::window() {
++                let _ = window.location().reload();
++            }
++            return;
          }
          self.show_login(false, window, cx);
      }
@@ -59062,7 +59079,7 @@ index 680ae421..6844f8f0 100644
          crate::ui::set_theme(dc_tokens::Theme::Darker);
          let login = self.new_login(offline, cx);
          login.update(cx, |login, cx| login.focus_first(window, cx));
-@@ -351,11 +445,32 @@ impl Shell {
+@@ -351,11 +462,32 @@ impl Shell {
  
      /// The login screen's pictures (the artwork, the QR code's logo): from the CDN once, then from disk.
      fn load_art(&mut self, login: &Entity<LoginView>, cx: &mut Context<Self>) {
@@ -59095,7 +59112,7 @@ index 680ae421..6844f8f0 100644
          }
          let view = login.downgrade();
          self._art = Some(cx.spawn(async move |_, cx| {
-@@ -368,43 +483,65 @@ impl Shell {
+@@ -368,43 +500,65 @@ impl Shell {
  
      /// A login screen with its own auth controller and avatar fetcher. `offline` starts no controller.
      fn new_login(&mut self, offline: bool, cx: &mut Context<Self>) -> Entity<LoginView> {
@@ -59187,7 +59204,7 @@ index 680ae421..6844f8f0 100644
          cx.new(|cx| LoginView::new(commands, events, Some((avatar_request_tx, avatar_rx)), cx))
      }
  
-@@ -442,14 +579,27 @@ impl Shell {
+@@ -442,14 +596,27 @@ impl Shell {
          self.signed_in(token, window, cx);
      }
  
@@ -59217,7 +59234,7 @@ index 680ae421..6844f8f0 100644
              if let Err(error) = store.save(&entry, &token) {
                  warn!("the account's login could not be kept: {error:?}");
              }
-@@ -461,8 +611,8 @@ impl Shell {
+@@ -461,8 +628,8 @@ impl Shell {
              return;
          }
          let store = self.store.clone();
@@ -59228,7 +59245,7 @@ index 680ae421..6844f8f0 100644
              if let Err(error) = store.forget(&entry) {
                  warn!("the account's login could not be removed: {error:?}");
              }
-@@ -476,21 +626,40 @@ impl Shell {
+@@ -476,21 +643,40 @@ impl Shell {
              info!("would connect with account {id}");
              return;
          }
@@ -59283,7 +59300,7 @@ index 680ae421..6844f8f0 100644
      }
  
      /// The account's token was renewed (a password change): the stored login and the one kept for this run switch
-@@ -499,7 +668,7 @@ impl Shell {
+@@ -499,7 +685,7 @@ impl Shell {
          if self.persist {
              let store = self.store.clone();
              let saved = token.clone();
@@ -59292,7 +59309,7 @@ index 680ae421..6844f8f0 100644
                  if let Err(error) = store.save(ACTIVE, &saved) {
                      warn!("the renewed login could not be stored: {error:?}");
                  }
-@@ -513,7 +682,7 @@ impl Shell {
+@@ -513,7 +699,7 @@ impl Shell {
          if self.persist {
              let store = self.store.clone();
              let saved = token.clone();
@@ -59301,7 +59318,7 @@ index 680ae421..6844f8f0 100644
                  if let Err(error) = store.save(ACTIVE, &saved) {
                      warn!("the login could not be stored, it lasts for this run only: {error:?}");
                  }
-@@ -545,6 +714,20 @@ impl Render for Shell {
+@@ -545,6 +731,20 @@ impl Render for Shell {
      }
  }
  
@@ -127861,10 +127878,10 @@ index 412ae1fe..6db2e53d 100644
      ("lmk if you need another for the group", "2ziAWp"),
      ("locke, mallow, and graggle", "YAgqmE"),
 diff --git a/crates/dc-proto/Cargo.toml b/crates/dc-proto/Cargo.toml
-index 831ff098..a2b9a27d 100644
+index 831ff098..84d4c1e3 100644
 --- a/crates/dc-proto/Cargo.toml
 +++ b/crates/dc-proto/Cargo.toml
-@@ -16,5 +16,10 @@ thiserror.workspace = true
+@@ -16,5 +16,13 @@ thiserror.workspace = true
  toml.workspace = true
  uuid.workspace = true
  
@@ -127875,12 +127892,15 @@ index 831ff098..a2b9a27d 100644
 +
  [target.'cfg(windows)'.dependencies]
  windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry"] }
++
++[build-dependencies]
++serde_json.workspace = true
 diff --git a/crates/dc-proto/build.rs b/crates/dc-proto/build.rs
 new file mode 100644
-index 00000000..10057455
+index 00000000..2f850808
 --- /dev/null
 +++ b/crates/dc-proto/build.rs
-@@ -0,0 +1,174 @@
+@@ -0,0 +1,192 @@
 +﻿//! Generates the client's endpoint constants at compile time.
 +//!
 +//! One patcher profile (`profiles/<name>.toml`, default `profiles/spacebar.toml`)
@@ -127924,15 +127944,33 @@ index 00000000..10057455
 +        let path = if path.is_absolute() { path } else { root.join(path) };
 +        return Some(path);
 +    }
-+    let default = root.join("profiles").join("spacebar.toml");
-+    default.exists().then_some(default)
++    let default = root.join("profiles").join("spacebar.json");
++    if default.exists() {
++        return Some(default);
++    }
++    let legacy = root.join("profiles").join("spacebar.toml");
++    legacy.exists().then_some(legacy)
 +}
 +
-+/// Minimal reader for the `[domains]` table of a patcher profile.
++/// Reads the `domains` table from a JSON profile (or the legacy TOML one).
 +fn read_domains(path: &Path) -> HashMap<String, String> {
 +    let Ok(text) = fs::read_to_string(path) else {
 +        return HashMap::new();
 +    };
++    if path.extension().and_then(|extension| extension.to_str()) == Some("json") {
++        let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
++            return HashMap::new();
++        };
++        let mut values = HashMap::new();
++        if let Some(domains) = value.get("domains").and_then(|domains| domains.as_object()) {
++            for (key, value) in domains {
++                if let Some(value) = value.as_str() {
++                    values.insert(key.clone(), value.to_owned());
++                }
++            }
++        }
++        return values;
++    }
 +    let mut section = String::new();
 +    let mut values = HashMap::new();
 +    for line in text.lines() {
@@ -130163,13 +130201,13 @@ index 00000000..6d1c24b0
 \ No newline at end of file
 diff --git a/profiles/README.md b/profiles/README.md
 new file mode 100644
-index 00000000..b3266c1b
+index 00000000..751cbcba
 --- /dev/null
 +++ b/profiles/README.md
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,98 @@
 +# Patcher profiles
 +
-+One TOML file per target describes **every route** the client talks to plus a
++One JSON file per target describes **every route** the client talks to plus a
 +**branding subprofile**. Two consumers read it:
 +
 +- `crates/dc-proto/build.rs` — generates the endpoint constants (`API_BASE`,
@@ -130178,54 +130216,66 @@ index 00000000..b3266c1b
 +- `tools/rebrand.py` — sweeps hardcoded upstream hosts out of the source and
 +  rewrites user-visible branding strings.
 +
-+Select a profile with `GRAVECORD_PROFILE=profiles/<name>.toml`; individual
++Select a profile with `GRAVECORD_PROFILE=profiles/<name>.json`; individual
 +values can still be overridden with the `SPACEBAR_*` environment variables
 +(they win over the profile).
 +
++The mirror keeps an editable copy at
++`gravecord-web/patches/rebrand/spacebar.json`; `scripts/sync-profile.ps1` copies
++it into `profiles/` before a sweep/build.
++
 +## Schema
 +
-+```toml
-+name = "spacebar"
-+
-+[domains]
-+api_base        = "https://api.example.org/api/v9"
-+gateway         = "wss://gateway.example.org:443"
-+cdn_host        = "cdn.example.org"          # host, no scheme
-+media_host      = "cdn.example.org"          # host, no scheme
-+webapp_origin   = "https://example.org"
-+webapp_asset_root = "https://example.org/assets/"
-+invite_host     = "example.org"
-+template_host   = "example.org"
-+status_host     = "example.org"
-+rpc_origin      = "https://example.org"
-+voice_host      = "gateway.example.org"
-+updates_origin  = "https://example.org"
-+
-+[hosts]
-+# upstream host -> this target's host (longest match first)
-+"cdn.discordapp.com" = "cdn.example.org"
-+"discord.com"        = "example.org"
-+
-+[branding]
-+product       = "Spacebar"
-+product_lower = "spacebar"
-+company       = "Spacebar"
-+app_title     = "Spacebar"
-+
-+[sweep]
-+roots  = ["app/src", "crates", "app-web/src"]
-+include = ["*.rs", "*.toml", "*.html", "*.js", "*.json"]
-+exclude = ["target", "vendor", "node_modules", "tests", "design", "patches"]
-+branding_globs = ["app/src/ui/*.rs", "app/src/ui/**/*.rs"]
++```json
++{
++  "name": "spacebar",
++  "domains": {
++    "api_base": "https://api.example.org/api/v9",
++    "gateway": "wss://gateway.example.org:443",
++    "cdn_host": "cdn.example.org",
++    "media_host": "cdn.example.org",
++    "webapp_origin": "https://discordapp.com",
++    "webapp_asset_root": "https://discordapp.com/assets/",
++    "invite_host": "example.org",
++    "template_host": "example.org",
++    "status_host": "example.org",
++    "rpc_origin": "https://example.org",
++    "voice_host": "gateway.example.org",
++    "updates_origin": "https://example.org"
++  },
++  "hosts": {
++    "cdn.discordapp.com": "cdn.example.org",
++    "discord.com": "example.org"
++  },
++  "rewrite": [
++    { "from": "cdn.discordapp.com/assets/", "to": "cdn.discordapp.com/assets/" },
++    { "from": "cdn.discordapp.com/", "to": "cdn.example.org/" }
++  ],
++  "branding": {
++    "product": "Spacebar",
++    "product_lower": "spacebar",
++    "company": "Spacebar",
++    "app_title": "Spacebar"
++  },
++  "sweep": {
++    "roots": ["app/src", "crates", "app-web/src"],
++    "include": ["*.rs", "*.toml", "*.html", "*.js", "*.json"],
++    "exclude": ["target", "vendor", "node_modules", "tests", "design", "patches"],
++    "branding_globs": ["app/src/ui/*.rs", "app/src/ui/**/*.rs"]
++  }
++}
 +```
++
++`[[rewrite]]` rules are ordered, first match wins; they are how asset paths that
++the instance does not mirror stay upstream while user media moves to it.
 +
 +## Commands
 +
 +```text
-+python tools/rebrand.py scan  --profile profiles/spacebar.toml
-+python tools/rebrand.py apply --profile profiles/spacebar.toml            # dry run
-+python tools/rebrand.py apply --profile profiles/spacebar.toml --write    # writes + backups
-+python tools/rebrand.py check --profile profiles/spacebar.toml            # CI guard
++python tools/rebrand.py scan  --profile profiles/spacebar.json
++python tools/rebrand.py apply --profile profiles/spacebar.json            # dry run
++python tools/rebrand.py apply --profile profiles/spacebar.json --write    # writes + backups
++python tools/rebrand.py check --profile profiles/spacebar.json            # CI guard
 +```
 +
 +`scan` writes `.opencode-findings/rebrand-spacebar.md` and classifies every hit:
@@ -130237,6 +130287,7 @@ index 00000000..b3266c1b
 +| `comment` | docs/comments | leave |
 +| `code` | non-string match | inspect |
 +| `string` | other string | inspect |
++| `fixture` | inside `#[cfg(test)]` | leave |
 +
 +`apply` only rewrites `constant` hits for domains and string-literal branding
 +matches; every touched file is copied to `.rebrand-backup/` first and the counts
@@ -130244,135 +130295,90 @@ index 00000000..b3266c1b
 +
 +## Adding a route
 +
-+1. Add the key under `[domains]`.
-+2. Add the upstream host (if any) under `[hosts]`.
++1. Add the key under `domains`.
++2. Add the upstream host (if any) under `hosts`.
 +3. Use `dc_proto::pin::<CONST>` at the call site instead of a literal.
 +4. Run `scan`; `check` must not report that host as `constant`.
 +
 +The branding subprofile is deliberately separate from the domains sweep: it only
 +touches user-visible strings in `branding_globs`, never identifiers, URLs or
 +crate names.
-diff --git a/profiles/spacebar.toml b/profiles/spacebar.toml
+diff --git a/profiles/spacebar.json b/profiles/spacebar.json
 new file mode 100644
-index 00000000..cb93d604
+index 00000000..ef0593c2
 --- /dev/null
-+++ b/profiles/spacebar.toml
-@@ -0,0 +1,115 @@
-+# gravecord patcher profile: one config for every route, plus a branding subprofile.
-+#
-+# Used by:
-+#   - crates/dc-proto/build.rs   (endpoint constants; env SPACEBAR_* still overrides)
-+#   - tools/rebrand.py           (scan/apply sweep over hardcoded upstream hosts + branding)
-+#
-+# Select a profile with GRAVECORD_PROFILE=profiles/<name>.toml (default: this file).
-+
-+name = "spacebar"
-+description = "Public Spacebar instance rory.server.spacebar.chat"
-+
-+[domains]
-+# REST base, including the API version.
-+api_base = "https://api.rory.server.spacebar.chat/api/v9"
-+# Gateway websocket.
-+gateway = "wss://gateway.rory.server.spacebar.chat:443"
-+# Media/CDN hosts (Spacebar serves resized media from the same CDN).
-+cdn_host = "cdn.rory.server.spacebar.chat"
-+media_host = "cdn.rory.server.spacebar.chat"
-+# Web-app origin and its asset root (fonts/icons/sounds for the browser build).
-+# The instance does NOT mirror Discord's client-asset tree (verified: /assets/* -> 404),
-+# so the desktop asset origin stays upstream; the web build overrides this with its own
-+# origin (SPACEBAR_ORIGIN), whose dev server proxies those assets same-origin.
-+webapp_origin = "https://discordapp.com"
-+webapp_asset_root = "https://discordapp.com/assets/"
-+# Link/route hosts.
-+invite_host = "rory.server.spacebar.chat"
-+template_host = "rory.server.spacebar.chat"
-+status_host = "rory.server.spacebar.chat"
-+rpc_origin = "https://rory.server.spacebar.chat"
-+voice_host = "gateway.rory.server.spacebar.chat"
-+updates_origin = "https://rory.server.spacebar.chat"
-+
-+[hosts]
-+# Upstream Discord host -> this instance's host. Longest match first in the sweeper.
-+"cdn.discordapp.com" = "cdn.rory.server.spacebar.chat"
-+"images-ext-1.discordapp.net" = "cdn.rory.server.spacebar.chat"
-+"images-ext-2.discordapp.net" = "cdn.rory.server.spacebar.chat"
-+"media.discordapp.net" = "cdn.rory.server.spacebar.chat"
-+"canary.discord.com" = "rory.server.spacebar.chat"
-+"ptb.discord.com" = "rory.server.spacebar.chat"
-+"discordapp.com" = "discordapp.com"
-+"discordapp.net" = "cdn.rory.server.spacebar.chat"
-+"discordstatus.com" = "rory.server.spacebar.chat"
-+"discord.com" = "rory.server.spacebar.chat"
-+"discord.gg" = "rory.server.spacebar.chat"
-+"discord.new" = "rory.server.spacebar.chat"
-+"discord.media" = "cdn.rory.server.spacebar.chat"
-+
-+# Path-aware rules for URL literals, first match wins. Discord's client assets
-+# (/assets/, cdn.discordapp.com/assets/content/) are not mirrored by the instance, so
-+# they stay upstream; user media, attachments and API links move to the instance.
-+[[rewrite]]
-+from = "discord.com/assets/"
-+to = "discord.com/assets/"
-+
-+[[rewrite]]
-+from = "cdn.discordapp.com/assets/"
-+to = "cdn.discordapp.com/assets/"
-+
-+[[rewrite]]
-+from = "discordapp.com/assets/"
-+to = "discordapp.com/assets/"
-+
-+[[rewrite]]
-+from = "cdn.discordapp.com/"
-+to = "cdn.rory.server.spacebar.chat/"
-+
-+[[rewrite]]
-+from = "media.discordapp.net/"
-+to = "cdn.rory.server.spacebar.chat/"
-+
-+[[rewrite]]
-+from = "images-ext-1.discordapp.net/"
-+to = "cdn.rory.server.spacebar.chat/"
-+
-+[[rewrite]]
-+from = "images-ext-2.discordapp.net/"
-+to = "cdn.rory.server.spacebar.chat/"
-+
-+[[rewrite]]
-+from = "discord.com/"
-+to = "rory.server.spacebar.chat/"
-+
-+[[rewrite]]
-+from = "discordapp.com/"
-+to = "rory.server.spacebar.chat/"
-+
-+[branding]
-+product = "Spacebar"
-+product_lower = "spacebar"
-+company = "Spacebar"
-+app_title = "Spacebar"
-+
-+[sweep]
-+# Where the patcher looks. Vendor/upstream fixtures and build outputs are excluded.
-+roots = ["app/src", "crates", "app-web/src"]
-+include = ["*.rs", "*.toml", "*.html", "*.js", "*.json"]
-+exclude = [
-+  "target", "vendor", "node_modules", "web-dist", "web-dist-app", "web-dist-pages",
-+  "upstream-nightly", "third_party", "patches", "design", "tests", "xtask",
-+  ".git", "__pycache__", "*.min.js",
-+]
-+# Files where the branding subprofile may rewrite user-visible strings.
-+branding_globs = [
-+  "app/src/lib.rs",
-+  "app/src/main.rs",
-+  "app/src/ui.rs",
-+  "app/src/ui/*.rs",
-+  "app/src/ui/**/*.rs",
-+  "app/src/updater.rs",
-+  "app/src/splash.rs",
-+  "app/src/plugins.rs",
-+  "app/src/deep_link.rs",
-+]
++++ b/profiles/spacebar.json
+@@ -0,0 +1,70 @@
++{
++  "name": "spacebar",
++  "description": "Public Spacebar instance rory.server.spacebar.chat",
++  "domains": {
++    "api_base": "https://api.rory.server.spacebar.chat/api/v9",
++    "gateway": "wss://gateway.rory.server.spacebar.chat:443",
++    "cdn_host": "cdn.rory.server.spacebar.chat",
++    "media_host": "cdn.rory.server.spacebar.chat",
++    "webapp_origin": "https://discordapp.com",
++    "webapp_asset_root": "https://discordapp.com/assets/",
++    "invite_host": "rory.server.spacebar.chat",
++    "template_host": "rory.server.spacebar.chat",
++    "status_host": "rory.server.spacebar.chat",
++    "rpc_origin": "https://rory.server.spacebar.chat",
++    "voice_host": "gateway.rory.server.spacebar.chat",
++    "updates_origin": "https://rory.server.spacebar.chat"
++  },
++  "hosts": {
++    "cdn.discordapp.com": "cdn.rory.server.spacebar.chat",
++    "images-ext-1.discordapp.net": "cdn.rory.server.spacebar.chat",
++    "images-ext-2.discordapp.net": "cdn.rory.server.spacebar.chat",
++    "media.discordapp.net": "cdn.rory.server.spacebar.chat",
++    "canary.discord.com": "rory.server.spacebar.chat",
++    "ptb.discord.com": "rory.server.spacebar.chat",
++    "discordapp.com": "discordapp.com",
++    "discordapp.net": "cdn.rory.server.spacebar.chat",
++    "discordstatus.com": "rory.server.spacebar.chat",
++    "discord.com": "rory.server.spacebar.chat",
++    "discord.gg": "rory.server.spacebar.chat",
++    "discord.new": "rory.server.spacebar.chat",
++    "discord.media": "cdn.rory.server.spacebar.chat"
++  },
++  "rewrite": [
++    { "from": "discord.com/assets/", "to": "discord.com/assets/" },
++    { "from": "cdn.discordapp.com/assets/", "to": "cdn.discordapp.com/assets/" },
++    { "from": "discordapp.com/assets/", "to": "discordapp.com/assets/" },
++    { "from": "cdn.discordapp.com/", "to": "cdn.rory.server.spacebar.chat/" },
++    { "from": "media.discordapp.net/", "to": "cdn.rory.server.spacebar.chat/" },
++    { "from": "images-ext-1.discordapp.net/", "to": "cdn.rory.server.spacebar.chat/" },
++    { "from": "images-ext-2.discordapp.net/", "to": "cdn.rory.server.spacebar.chat/" },
++    { "from": "discord.com/", "to": "rory.server.spacebar.chat/" },
++    { "from": "discordapp.com/", "to": "rory.server.spacebar.chat/" }
++  ],
++  "branding": {
++    "product": "Spacebar",
++    "product_lower": "spacebar",
++    "company": "Spacebar",
++    "app_title": "Spacebar"
++  },
++  "sweep": {
++    "roots": ["app/src", "crates", "app-web/src"],
++    "include": ["*.rs", "*.toml", "*.html", "*.js", "*.json"],
++    "exclude": [
++      "target", "vendor", "node_modules", "web-dist", "web-dist-app", "web-dist-pages",
++      "upstream-nightly", "third_party", "patches", "design", "tests", "xtask",
++      ".git", "__pycache__", "*.min.js"
++    ],
++    "branding_globs": [
++      "app/src/lib.rs",
++      "app/src/main.rs",
++      "app/src/ui.rs",
++      "app/src/ui/*.rs",
++      "app/src/ui/**/*.rs",
++      "app/src/updater.rs",
++      "app/src/splash.rs",
++      "app/src/plugins.rs",
++      "app/src/deep_link.rs"
++    ]
++  }
++}
 diff --git a/serve-web.py b/serve-web.py
 new file mode 100644
 index 00000000..64409cdb
@@ -130483,10 +130489,10 @@ index 00000000..5816e8ea
 \ No newline at end of file
 diff --git a/tools/rebrand.py b/tools/rebrand.py
 new file mode 100644
-index 00000000..5618b954
+index 00000000..b0642e03
 --- /dev/null
 +++ b/tools/rebrand.py
-@@ -0,0 +1,419 @@
+@@ -0,0 +1,422 @@
 +#!/usr/bin/env python3
 +"""Profile-driven rebranding sweeper for the gravecord fork.
 +
@@ -130500,9 +130506,9 @@ index 00000000..5618b954
 +  check   exits 1 if a runtime constant still points at an upstream host.
 +
 +Usage:
-+  python tools/rebrand.py scan  --profile profiles/spacebar.toml
-+  python tools/rebrand.py apply --profile profiles/spacebar.toml --write
-+  python tools/rebrand.py check --profile profiles/spacebar.toml
++  python tools/rebrand.py scan  --profile profiles/spacebar.json
++  python tools/rebrand.py apply --profile profiles/spacebar.json --write
++  python tools/rebrand.py check --profile profiles/spacebar.json
 +"""
 +
 +from __future__ import annotations
@@ -130536,8 +130542,11 @@ index 00000000..5618b954
 +
 +
 +def load_profile(path: Path) -> dict:
-+    with path.open("rb") as handle:
-+        profile = tomllib.load(handle)
++    if path.suffix.lower() == ".json":
++        profile = json.loads(path.read_text(encoding="utf-8"))
++    else:
++        with path.open("rb") as handle:
++            profile = tomllib.load(handle)
 +    profile.setdefault("hosts", {})
 +    profile.setdefault("branding", {})
 +    profile.setdefault("sweep", {})
@@ -130867,7 +130876,7 @@ index 00000000..5618b954
 +def main() -> int:
 +    parser = argparse.ArgumentParser()
 +    parser.add_argument("command", choices=["scan", "apply", "check"])
-+    parser.add_argument("--profile", default=str(REPO / "profiles" / "spacebar.toml"))
++    parser.add_argument("--profile", default=str(REPO / "profiles" / "spacebar.json"))
 +    parser.add_argument("--out", default=str(REPO / ".opencode-findings" / "rebrand-spacebar.md"))
 +    parser.add_argument("--write", action="store_true")
 +    parser.add_argument("--categories", default="domains,branding")
