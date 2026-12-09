@@ -11,6 +11,9 @@ wasm-specific ones.
 > **Status: early.** The desktop client runs against the public Spacebar instance and the
 > web client builds and renders; see each folder's README for the verified state.
 
+> **Live web demo:** <https://notblubbll.github.io/gravecord-app/> — the real client compiled
+> to WebAssembly, running against `rory.server.spacebar.chat`.
+
 ## Two targets, one fork
 
 ```
