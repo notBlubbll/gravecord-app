@@ -51,6 +51,13 @@
       #mfa-body .mfa-text { text-align: center; font-size: 15px; line-height: 20px; color: #dbdee1; margin: 0 0 8px; }
       #mfa-body .mfa-note { text-align: center; font-size: 13px; line-height: 18px; color: #b5bac1; margin: 0 0 8px; }
       #mfa-body .mfa-count { color: #f2f3f5; font-weight: 700; }
+      #mfa-body .mfa-otp { display: flex; justify-content: center; gap: 8px; margin: 6px 0 10px; }
+      #mfa-body .mfa-otp input {
+        flex: 1 1 0; min-width: 0; max-width: 44px; height: 52px; box-sizing: border-box; padding: 0;
+        text-align: center; border-radius: 6px; border: 1px solid #3f4147; background: #111214;
+        color: #f2f3f5; font-size: 22px; font-weight: 600;
+      }
+      #mfa-body .mfa-otp input:focus { outline: none; border-color: #5865f2; box-shadow: 0 0 0 2px rgba(88, 101, 242, .3); }
       .mfa-error { min-height: 16px; margin-top: 10px; text-align: center; font-size: 13px; color: #f23f43; }
       .hidden { display: none !important; }
     </style>
@@ -118,6 +125,22 @@
     <script>
       (() => {
         const API = "https://api.rory.server.spacebar.chat/api/v9";
+        // The instance file (published from patches/rebrand/spacebar.json) carries `legacy`:
+        // true = the legacy Spacebar 2FA payload ({code, ticket}) goes first.
+        let legacy2fa = true;
+        let legacyProbe = null;
+        const legacyMode = () => {
+          if (!legacyProbe) {
+            legacyProbe = fetch("./instance.json", { cache: "no-store" })
+              .then((response) => (response.ok ? response.json() : {}))
+              .then((value) => {
+                legacy2fa = value.legacy !== false;
+                return legacy2fa;
+              })
+              .catch(() => true);
+          }
+          return legacyProbe;
+        };
         const $ = (id) => document.getElementById(id);
         const status = $("login-status");
         const paneLogin = $("pane-login");
@@ -233,6 +256,57 @@
           if (mfa && mfa.timer) { clearInterval(mfa.timer); mfa.timer = null; }
         };
 
+        // One box per character: typing advances, Backspace walks back, arrows move,
+        // a pasted code is distributed across the boxes and Enter submits.
+        const otpValue = () => Array.from(document.querySelectorAll("#mfa-body .mfa-otp input"))
+          .map((box) => box.value).join("");
+
+        const makeOtp = (length, onEnter) => {
+          const group = document.createElement("div");
+          group.className = "mfa-otp";
+          const boxes = [];
+          for (let i = 0; i < length; i++) {
+            const box = document.createElement("input");
+            box.type = "text";
+            box.inputMode = "numeric";
+            box.maxLength = 1;
+            box.autocomplete = i === 0 ? "one-time-code" : "off";
+            box.setAttribute("aria-label", `Code character ${i + 1}`);
+            boxes.push(box);
+            group.appendChild(box);
+            box.addEventListener("focus", () => box.select());
+            box.addEventListener("input", () => {
+              box.value = box.value.slice(-1);
+              if (box.value && i < length - 1) boxes[i + 1].focus();
+            });
+            box.addEventListener("keydown", (event) => {
+              if (event.key === "Backspace") {
+                if (!box.value && i > 0) { boxes[i - 1].value = ""; boxes[i - 1].focus(); }
+                else box.value = "";
+                event.preventDefault();
+              } else if (event.key === "ArrowLeft" && i > 0) {
+                boxes[i - 1].focus(); event.preventDefault();
+              } else if (event.key === "ArrowRight" && i < length - 1) {
+                boxes[i + 1].focus(); event.preventDefault();
+              } else if (event.key === "Enter") {
+                event.preventDefault(); onEnter();
+              }
+            });
+            box.addEventListener("paste", (event) => {
+              event.preventDefault();
+              const text = ((event.clipboardData && event.clipboardData.getData("text")) || "").replace(/[\s-]/g, "");
+              let at = i;
+              for (const char of text) {
+                if (at >= length) break;
+                boxes[at].value = char;
+                at++;
+              }
+              boxes[Math.min(at, length - 1)].focus();
+            });
+          }
+          return group;
+        };
+
         const renderMfa = () => {
           if (!mfa) return;
           $("mfa-error").textContent = mfa.error || "";
@@ -318,10 +392,10 @@
             phone.textContent = `We sent a code to ${mfa.phone}.`;
             body.appendChild(phone);
           }
-          const input = document.createElement("input");
-          input.type = "text"; input.id = "mfa-code"; input.placeholder = placeholder;
-          input.autocomplete = "one-time-code"; input.inputMode = "numeric";
-          body.appendChild(input);
+          // Backup codes are 8 characters; TOTP and SMS are 6.
+          const otp = makeOtp(mfa.step === "backup" ? 8 : 6, confirmMfa);
+          otp.setAttribute("aria-label", placeholder);
+          body.appendChild(otp);
           const confirm = document.createElement("button");
           confirm.type = "button"; confirm.id = "mfa-confirm"; confirm.textContent = "Confirm";
           confirm.addEventListener("click", confirmMfa);
@@ -338,7 +412,8 @@
             other.addEventListener("click", () => gotoStep("select"));
             body.appendChild(other);
           }
-          input.focus();
+          const firstBox = otp.querySelector("input");
+          if (firstBox) firstBox.focus();
         };
 
         const gotoStep = (step) => {
@@ -378,18 +453,34 @@
 
         const confirmMfa = async () => {
           if (!mfa) return;
-          const code = ($("mfa-code") && $("mfa-code").value || "").trim();
+          const code = (otpValue() || ($("mfa-code") && $("mfa-code").value) || "").trim();
           if (!code) { mfa.error = "Enter the code."; renderMfa(); return; }
           const kind = mfa.step === "backup" ? "backup" : mfa.step === "sms" ? "sms" : "totp";
           mfa.error = null;
+          const route = `/auth/mfa/${kind}`;
+          // Legacy Spacebar (Fermo src/app/settings.ts:2022) posts {code, ticket} to
+          // /auth/mfa/totp; modern Discord also wants login_source / gift_code_sku_id /
+          // login_instance_id. Try the legacy shape first, retry the modern one only when
+          // the server rejects it over a field (not over a wrong code).
+          const namesField = (body) => {
+            const keys = Object.keys((body && body.errors) || {});
+            const text = [body && body.message, ...keys].filter(Boolean).join(" ");
+            return /unknown|missing|required|field|login_instance_id|login_source|gift_code/i.test(text);
+          };
           try {
-            const result = await post(`/auth/mfa/${kind}`, {
+            const modern = {
               code,
               ticket: mfa.ticket,
               login_source: null,
               gift_code_sku_id: null,
               login_instance_id: mfa.loginInstanceId,
-            });
+            };
+            const legacy = { code, ticket: mfa.ticket };
+            const useLegacy = await legacyMode();
+            let result = await post(route, useLegacy ? legacy : modern);
+            if (!result.ok && (result.status === 400 || result.status === 422) && namesField(result.body)) {
+              result = await post(route, useLegacy ? modern : legacy);
+            }
             if (result.ok && result.body.token) return signIn(result.body.token);
             mfa.error = result.body.message || `Verification failed (${result.status})`;
           } catch (error) {

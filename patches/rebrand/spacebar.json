@@ -1,6 +1,7 @@
 {
   "name": "spacebar",
   "description": "Public Spacebar instance rory.server.spacebar.chat",
+  "legacy": true,
   "domains": {
     "api_base": "https://api.rory.server.spacebar.chat/api/v9",
     "gateway": "wss://gateway.rory.server.spacebar.chat:443",

@@ -41,7 +41,9 @@ $gzip.Dispose(); $output.Dispose(); $input.Dispose()
 Remove-Item $raw
 
 Copy-Item (Join-Path $Mirror 'pages\index.html') (Join-Path $Out 'index.html') -Force
-
+Copy-Item (Join-Path $Mirror 'pages\sw.js') (Join-Path $Out 'sw.js') -Force
+# The page reads this for instance flags (legacy 2FA); it is the mirror's editable instance file.
+Copy-Item (Join-Path $Mirror 'patches\rebrand\spacebar.json') (Join-Path $Out 'instance.json') -Force
 # Version the wasm URL so the page's force-cache fetch picks up each publish.
 $stamp = (Get-FileHash $gzPath -Algorithm SHA256).Hash.Substring(0, 8).ToLower()
 $htmlPath = Join-Path $Out 'index.html'
