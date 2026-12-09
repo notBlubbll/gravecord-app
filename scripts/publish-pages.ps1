@@ -41,6 +41,14 @@ $gzip.Dispose(); $output.Dispose(); $input.Dispose()
 Remove-Item $raw
 
 Copy-Item (Join-Path $Mirror 'pages\index.html') (Join-Path $Out 'index.html') -Force
+
+# Version the wasm URL so the page's force-cache fetch picks up each publish.
+$stamp = (Get-FileHash $gzPath -Algorithm SHA256).Hash.Substring(0, 8).ToLower()
+$htmlPath = Join-Path $Out 'index.html'
+$html = [IO.File]::ReadAllText($htmlPath, [Text.Encoding]::UTF8)
+$html = $html.Replace('"./gravecord_bg.wasm.gz"', '"./gravecord_bg.wasm.gz?v=' + $stamp + '"')
+[IO.File]::WriteAllText($htmlPath, $html, (New-Object Text.UTF8Encoding($false)))
+
 Copy-Item (Join-Path $Mirror 'pages\sw.js') (Join-Path $Out 'sw.js') -Force
 New-Item -ItemType File (Join-Path $Out '.nojekyll') -Force | Out-Null
 
